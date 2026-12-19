@@ -45,8 +45,6 @@
 <div class="tabpanel">
 <p>One package installs all four tools into your Python environment.</p>
 <pre class="cmd" data-fixed=""><span class="p">PS&gt; </span>pip install vba-edit==0.5.1</pre>
-<p>That installs the newest stable release. For exactly the version these pages describe:</p>
-<pre class="cmd" data-fixed=""><span class="p">PS&gt; </span>pip install vba-edit==0.5.1</pre>
 <p>The optional <a href="apps.html#apps-excel">xlwings wrapper</a> for Excel needs xlwings as well: <code data-fixed="">pip install "vba-edit[all]==0.5.1"</code>.</p>
 </div>
 <div class="tabpanel">

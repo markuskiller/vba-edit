@@ -25,9 +25,13 @@
 The commands are built to run unattended on a Windows machine that has Office installed.
 
 ~~~{raw} html
+<div class="callout warn"><p>Save and close the document first. In 0.5.1, export can discard unsaved changes. Back up the source folder before using <code data-fixed="">--force-overwrite</code>.</p></div>
 <pre class="cmd"><span class="p">PS&gt; </span>excel-vba export -f Budget.xlsm --vba-directory src --in-file-headers --force-overwrite --no-color
-<span class="p">PS&gt; </span>git diff --quiet -- src; if ($LASTEXITCODE -ne 0) { Write-Host "Workbook and repository differ" }
-<span class="p">PS&gt; </span>excel-vba references validate -f Budget.xlsm; if ($LASTEXITCODE -ne 0) { throw "Broken references" }</pre>
+<span class="p">PS&gt; </span>git diff --quiet -- src; if ($LASTEXITCODE -ne 0) { Write-Host "Workbook and repository differ" }</pre>
+<div data-only="excel word powerpoint">
+<pre class="cmd"><span class="p">PS&gt; </span>excel-vba references validate -f Budget.xlsm; if ($LASTEXITCODE -ne 0) { throw "Broken references" }</pre>
+</div>
+<div class="callout warn" data-only="access" hidden=""><p>In 0.5.1, the <code data-fixed="">references</code> commands do not work in Access. Check references in the VBA editor.</p></div>
 ~~~
 
 ~~~{raw} html

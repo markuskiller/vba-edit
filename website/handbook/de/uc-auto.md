@@ -25,9 +25,13 @@
 Auf einem Windows-Rechner mit installiertem Office kannst du die Befehle ohne Benutzereingaben ausführen.
 
 ~~~{raw} html
+<div class="callout warn"><p>Speichere und schliesse das Dokument zuerst. In 0.5.1 kann der Export ungespeicherte Änderungen verwerfen. Sichere den Quellordner, bevor du <code data-fixed="">--force-overwrite</code> verwendest.</p></div>
 <pre class="cmd"><span class="p">PS&gt; </span>excel-vba export -f Budget.xlsm --vba-directory src --in-file-headers --force-overwrite --no-color
-<span class="p">PS&gt; </span>git diff --quiet -- src; if ($LASTEXITCODE -ne 0) { Write-Host "Workbook and repository differ" }
-<span class="p">PS&gt; </span>excel-vba references validate -f Budget.xlsm; if ($LASTEXITCODE -ne 0) { throw "Broken references" }</pre>
+<span class="p">PS&gt; </span>git diff --quiet -- src; if ($LASTEXITCODE -ne 0) { Write-Host "Workbook and repository differ" }</pre>
+<div data-only="excel word powerpoint">
+<pre class="cmd"><span class="p">PS&gt; </span>excel-vba references validate -f Budget.xlsm; if ($LASTEXITCODE -ne 0) { throw "Broken references" }</pre>
+</div>
+<div class="callout warn" data-only="access" hidden=""><p>In 0.5.1 funktionieren die <code data-fixed="">references</code>-Befehle in Access nicht. Prüfe die Verweise im VBA-Editor.</p></div>
 ~~~
 
 ~~~{raw} html
