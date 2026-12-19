@@ -42,6 +42,10 @@ def configure_assets(app, config):
         config.html_css_files.append("picker.css")
     else:
         config.html_baseurl = os.environ.get("READTHEDOCS_CANONICAL_URL", "")
+        config.html_context["handbook_version"] = os.environ.get("READTHEDOCS_VERSION", "latest")
+    if config.language == "de":
+        config.html_title = "vba-edit Handbuch"
+        config.html_theme_options["nav_links"][0]["title"] = "Schnelleinstieg"
 
 
 def setup(app):
