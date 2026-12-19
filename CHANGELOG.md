@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Current pre-release** · [0.6.0rc1](https://github.com/markuskiller/vba-edit/releases/tag/v0.6.0rc1) · 2026-12-19
+
+This section covers all changes since [0.5.1](https://github.com/markuskiller/vba-edit/releases/tag/v0.5.1), including every 0.6.0 alpha and release candidate.
+
 ### Added
+
+- **[Interactive handbook](https://vba-edit.readthedocs.io/)** in English and Swiss Standard German. Switch between Office applications and between `uvx`, installed commands and Windows executables. Replay recorded sessions and switch languages on the same page.
 
 - **Experimental Bidirectional Editing** (`edit --bidirectional`): Keeps the source files and the live VBA project in sync in both directions: saved file edits reach Office, and code edited in the VBA editor is written back to the source files
   - Available in all four apps (`excel-vba`, `word-vba`, `powerpoint-vba`, `access-vba`); one-way `edit` remains the default

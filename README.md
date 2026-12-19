@@ -10,7 +10,11 @@
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![License](https://img.shields.io/badge/License-BSD_3--Clause-blue.svg)](https://opensource.org/licenses/BSD-3-Clause)
 
+[English handbook](https://vba-edit.readthedocs.io/en/latest/) · [Deutsches Handbuch](https://vba-edit.readthedocs.io/de/latest/)
+
 ## Installation
+
+The commands below use the stable release. To try **0.6.0rc1**, follow the [release candidate instructions](https://vba-edit.readthedocs.io/en/latest/install.html#install-prerelease) or download the [Windows executables](https://github.com/markuskiller/vba-edit/releases/tag/v0.6.0rc1).
 
 ### RECOMMENDED: Via [``uvx``](https://docs.astral.sh/uv/guides/tools/) (No Install Required)
 ```bash
@@ -592,9 +596,9 @@ excel-vba export --conf vba-config.toml --save-headers
 ## Links
 
 - [Homepage](https://langui.ch/current-projects/vba-edit/)
-- [Documentation](https://github.com/markuskiller/vba-edit/blob/main/README.md)
+- [Documentation](https://vba-edit.readthedocs.io/)
 - [Source Code](https://github.com/markuskiller/vba-edit)
-- [Changelog](https://github.com/markuskiller/vba-edit/blob/main/CHANGELOG.md)
+- [Changelog](https://github.com/markuskiller/vba-edit/blob/v0.6.0rc1/CHANGELOG.md)
 - [Changelog of latest dev version](https://github.com/markuskiller/vba-edit/blob/dev/CHANGELOG.md)
 - [Video Tutorial](https://www.youtube.com/watch?v=xoO-Fx0fTpM) (xlwings walkthrough — covers basic edit/export/import concepts; vba-edit has many additional features)
 

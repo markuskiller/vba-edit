@@ -86,4 +86,4 @@ pip install access-vba
 
 > **Note:** Access VBA support covers standard modules and class modules only. UserForms are not supported.
 
-For full documentation see [github.com/markuskiller/vba-edit](https://github.com/markuskiller/vba-edit).
+[English handbook](https://vba-edit.readthedocs.io/en/latest/) · [Deutsches Handbuch](https://vba-edit.readthedocs.io/de/latest/)
