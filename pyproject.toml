@@ -4,23 +4,23 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vba_edit"
-version = "0.5.1"
+version = "0.6.0"
 description = "Enable seamless MS Office VBA code editing in preferred editor or IDE (facilitating the use of coding assistants and version control workflows)"
 authors = [{ name = "Markus Killer", email = "m.killer@langui.ch" }]
 readme = "README.md"
-requires-python = ">=3.10" # Minimum Python version (3.9 EOL Oct 2025)
+requires-python = ">=3.11" # Minimum Python version (3.10 EOL Oct 2026)
 license = "BSD-3-Clause"
 license-files = ["LICENSE", "LICENSES/*.txt", "AUTHORS.md", "SECURITY.md"]
-keywords = ["vba", "excel", "word", "office", "automation", "macro", "PyPI"]
+keywords = ["vba", "excel", "word", "access", "powerpoint", "office", "automation", "macro", "vbe", "git"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Programming Language :: Python :: Implementation :: CPython",
     "Operating System :: Microsoft :: Windows",
     "Topic :: Office/Business :: Office Suites",
@@ -28,14 +28,13 @@ classifiers = [
 dependencies = [
     "pywin32 >= 224;platform_system=='Windows'",
     "watchfiles>=1.1.1",                         # replaced watchgod; 1.1.1+ required for Python 3.14
-    "tomli>=2.0.0; python_version < '3.11'",
     "rich>=13.0.0",                              # Modern terminal output with colors
-    "ttkbootstrap>=1.10.0",                      # GUI framework for config-gen
+    "ttkbootstrap>=2.2.4",                       # GUI framework for config-gen; 2.2.4+ allows Pillow 13
+    "pillow>=13.0.0",                            # Security floor: the 2026 Pillow advisories are fixed only in 13.0.0
 ]
 
 [project.optional-dependencies]
 dev = [
-    "black",
     "ruff",
     "pytest",
     "pytest-cov>=4.0.0",
@@ -43,7 +42,7 @@ dev = [
     "twine",
     "wheel",
     "pyinstaller",
-    "filelock>=3.20.1",      # Security fix for GHSA-w853-jp5j-5j7f (symlink race condition)
+    "filelock>=4.2.1",       # Security floor: the 2026 filelock advisories are fixed in 4.2.1
 ]
 all = ["xlwings>=0.28.0"]
 
@@ -65,23 +64,21 @@ powerpoint-vba = "vba_edit.powerpoint_vba:main"
 
 [project.urls]
 Homepage = "https://langui.ch/current-projects/vba-edit/"
-Documentation = "https://github.com/markuskiller/vba-edit/blob/main/README.md"
+Documentation = "https://vba-edit.readthedocs.io/"
 Source = "https://github.com/markuskiller/vba-edit"
-Changelog = "https://github.com/markuskiller/vba-edit/blob/main/CHANGELOG.md"
-
-[tool.black]
-line-length = 120
-target-version = ['py313'] # Target Python version
+Changelog = "https://github.com/markuskiller/vba-edit/blob/v0.6.0/CHANGELOG.md"
 
 [tool.ruff]
 line-length = 120
-target-version = 'py313'
+target-version = 'py311' # Oldest supported Python version
 fix = true
 show-fixes = true
 respect-gitignore = true
 src = ["src", "vba_edit", "tests"]
 
 [tool.ruff.lint]
+# Pin rule set explicitly: newer Ruff releases enable a much larger default set
+select = ["E4", "E7", "E9", "F"]
 ignore = [] # Remove F401
 
 [tool.ruff.lint.per-file-ignores]
@@ -92,15 +89,9 @@ ignore = [] # Remove F401
     "F811",
 ] # Allow fixture imports in all test files
 
-[tool.isort]
-profile = "black"
-line_length = 120
-src_paths = ["src", "vba_edit", "tests"]
-
-
-# MyPy Type Checker Configuration
+# MyPy Type Checker Configuration (not run in CI; for local use)
 [tool.mypy]
-python_version = "3.8"
+python_version = "3.11"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true
@@ -161,19 +152,4 @@ exclude_lines = [
     "if __name__ == .__main__.:",
     "class .*\\(Protocol\\):",
     "@(abc\\.)?abstractmethod",
-]
-
-# Flake8 Configuration (in pyproject.toml format for compatibility)
-[tool.flake8]
-max-line-length = 120
-extend-ignore = ["E203", "W503"]
-exclude = [
-    ".git",
-    "__pycache__",
-    "build",
-    "dist",
-    ".eggs",
-    "*.egg-info",
-    ".venv",
-    ".env",
 ]

@@ -5,11 +5,12 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 import time
 from abc import ABC, abstractmethod
 from enum import Enum, auto
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, Optional, Sequence, Tuple
 
 # Third-party imports
 import win32com.client
@@ -32,10 +33,13 @@ from vba_edit.path_utils import (
     resolve_path,
 )
 from vba_edit.utils import (
+    detect_vba_encoding,
     get_vba_error_details,
+    get_windows_ansi_codepage,
     is_vba_access_error,
 )
 from vba_edit.console import console
+from vba_edit.module_filter import ModuleFilter
 
 from vba_edit.cli_common import (
     get_placeholders_for_config_key,
@@ -83,14 +87,28 @@ def _filter_attributes(code: str) -> str:
     lines = code.split("\n")
     filtered_lines = []
     for line in lines:
-        stripped = line.strip().lower()
-        # Filter lines that start with "attribute " and contain a dot before "="
-        # This identifies hidden member attributes like "Attribute MyCtrl.VB_VarHelpID = -1"
-        # while preserving module-level attributes like "Attribute VB_Exposed = False"
-        if stripped.startswith("attribute ") and "." in stripped.split("=")[0]:
+        # Member attributes like "Attribute MyCtrl.VB_VarHelpID = -1" are dropped,
+        # module-level attributes like "Attribute VB_Exposed = False" are kept
+        if _is_member_attribute(line):
             continue  # Skip this line (it's a hidden member attribute)
         filtered_lines.append(line)
     return "\n".join(filtered_lines)
+
+
+def _is_member_attribute(line: str) -> bool:
+    """True for a hidden member-level attribute line such as ``Attribute Prop.VB_UserMemId = 0``."""
+    stripped = line.strip().lower()
+    return stripped.startswith("attribute ") and "." in stripped.split("=")[0]
+
+
+def _has_member_attributes(code: str) -> bool:
+    """True if the code carries member-level attributes, which only VBComponents.Import can apply."""
+    return any(_is_member_attribute(line) for line in code.splitlines())
+
+
+def _normalized_header(header: str) -> str:
+    """Header text without blank lines and surrounding whitespace, for comparing two headers."""
+    return "\n".join(line.strip() for line in header.splitlines() if line.strip())
 
 
 """
@@ -121,6 +139,38 @@ interface for interacting with VBA code across different Microsoft Office applic
 
 # Configure module logger
 logger = logging.getLogger(__name__)
+
+
+def find_open_document(collection: Any, attribute: str, wanted: str) -> Any:
+    """Return the open document whose Name or FullName equals `wanted` (ignoring case), otherwise None.
+
+    `collection` is an application's Workbooks, Documents or Presentations collection, or None.
+    """
+    try:
+        if collection is None:
+            return None
+        wanted = wanted.casefold()
+        for index in range(1, int(collection.Count) + 1):
+            document = collection(index)
+            if str(getattr(document, attribute)).casefold() == wanted:
+                return document
+    except Exception as e:
+        logger.debug(f"Could not look for an open document: {e}")
+    return None
+
+
+def open_refused_message(collection: Any, app_name: str, document_type: str, doc_path: Path) -> str:
+    """Explain why an application returned no document instead of opening `doc_path`.
+
+    Excel does that, without an error, when another workbook with the same file name is open.
+    """
+    other = find_open_document(collection, "Name", Path(doc_path).name)
+    if other is not None:
+        return (
+            f"{app_name} already has a {document_type} named '{other.Name}' open ({other.FullName}) "
+            f"and cannot open a second one with the same name. Close it and run the command again."
+        )
+    return f"{app_name} did not open the {document_type}."
 
 
 # Office app configuration
@@ -191,9 +241,8 @@ class VBADocumentNames:
         "ThisWorkbook",  # English
         "DieseArbeitsmappe",  # German
         "CeClasseur",  # French
-        "EstaLista",  # Spanish
+        "EstaLista",  # Spanish/Portuguese (unverified)
         "QuestoFoglio",  # Italian
-        "EstaLista",  # Portuguese
         "このブック",  # Japanese
         "本工作簿",  # Chinese Simplified
         "本活頁簿",  # Chinese Traditional
@@ -231,11 +280,10 @@ class VBADocumentNames:
 
     # PowerPoint slide module prefixes
     POWERPOINT_SLIDE_PREFIXES = {
-        "Slide",  # English
+        "Slide",  # English/Portuguese
         "Folie",  # German
         "Diapo",  # French
         "Diapositiva",  # Spanish/Italian
-        "Slide",  # Portuguese
         "スライド",  # Japanese
         "投影片",  # Chinese Traditional
         "幻灯片",  # Chinese Simplified
@@ -243,20 +291,51 @@ class VBADocumentNames:
         "Слайд",  # Russian
     }
 
+    # Access form and report module prefixes. Unlike the names above, these are not
+    # localized: a German Access calls the modules of "Formular1" and "Bericht1"
+    # Form_Formular1 and Report_Bericht1 (checked with Access 16, UI language 1031).
+    ACCESS_FORM_PREFIXES = {"Form"}
+    ACCESS_REPORT_PREFIXES = {"Report"}
+
     @classmethod
-    def is_document_module(cls, name: str) -> bool:
-        """Check if a name matches any known document module name."""
+    def is_access_object_module(cls, name: str) -> bool:
+        """Check if a name looks like the code module of an Access form or report.
+
+        Access also accepts these names for ordinary modules, so the name alone
+        does not prove it.
+        """
+        return any(name.startswith(prefix + "_") for prefix in cls.ACCESS_FORM_PREFIXES | cls.ACCESS_REPORT_PREFIXES)
+
+    @classmethod
+    def is_document_module(cls, name: str, app_name: Optional[str] = None) -> bool:
+        """Check if a name matches any known document module name.
+
+        Args:
+            name: Module name
+            app_name: Office application the module belongs to ("Excel", "Word",
+                "PowerPoint" or "Access"). Sheet and slide names only count in
+                their own application, form and report names only in Access.
+                Without it, sheet and slide names count everywhere and Access
+                names are not considered, as before detection became
+                application-aware.
+        """
         # Handle standard document modules (Excel/Word)
         if name in cls.EXCEL_WORKBOOK_NAMES or name in cls.WORD_DOCUMENT_NAMES:
             return True
 
         # Handle Excel sheets
-        if any(name.startswith(prefix) and name[len(prefix) :].isdigit() for prefix in cls.EXCEL_SHEET_PREFIXES):
+        if app_name in (None, "Excel") and any(
+            name.startswith(prefix) and name[len(prefix) :].isdigit() for prefix in cls.EXCEL_SHEET_PREFIXES
+        ):
+            return True
+
+        # Handle Access forms and reports
+        if app_name == "Access" and cls.is_access_object_module(name):
             return True
 
         # Handle PowerPoint slides
-        return any(
-            (name.startswith(prefix) and name[len(prefix) :].isdigit() for prefix in cls.POWERPOINT_SLIDE_PREFIXES)
+        return app_name in (None, "PowerPoint") and any(
+            name.startswith(prefix) and name[len(prefix) :].isdigit() for prefix in cls.POWERPOINT_SLIDE_PREFIXES
         )
 
 
@@ -321,13 +400,16 @@ class VBAComponentHandler:
     operations. It serves as a utility class for the main Office-specific handlers.
     """
 
-    def __init__(self, use_rubberduck_folders: bool = False):
+    def __init__(self, use_rubberduck_folders: bool = False, app_name: Optional[str] = None):
         """Initialize the component handler.
 
         Args:
             use_rubberduck_folders: Whether to process Rubberduck folder annotations
+            app_name: The name of the Office application; without it, document
+                module names are matched for every application except Access
         """
         self.use_rubberduck_folders = use_rubberduck_folders
+        self.app_name = app_name
 
     def get_component_info(self, component: Any) -> Dict[str, Any]:
         """Get detailed information about a VBA component.
@@ -393,13 +475,20 @@ class VBAComponentHandler:
 
         return VBAModuleType.CLASS
 
-    def get_module_type(self, file_path: Path, in_file_headers: bool = False, encoding: str = "utf-8") -> VBAModuleType:
+    def get_module_type(
+        self,
+        file_path: Path,
+        in_file_headers: bool = False,
+        encoding: str = "utf-8",
+        header_encoding: Optional[str] = None,
+    ) -> VBAModuleType:
         """Determine VBA module type from file extension and content.
 
         Args:
             file_path: Path to the VBA module file
             in_file_headers: Whether headers are embedded in files
             encoding: Character encoding for reading files
+            header_encoding: Encoding of the separate .header file, if it differs
 
         Returns:
             Appropriate VBAModuleType
@@ -411,8 +500,11 @@ class VBAComponentHandler:
         name = file_path.stem
 
         # Check if it's a known document module name in any language
-        if VBADocumentNames.is_document_module(name):
-            return VBAModuleType.DOCUMENT
+        if VBADocumentNames.is_document_module(name, self.app_name):
+            # Access form and report modules are class files; Form_Utils.bas is a standard module.
+            is_access_name = self.app_name == "Access" and VBADocumentNames.is_access_object_module(name)
+            if suffix == ".cls" or not is_access_name:
+                return VBAModuleType.DOCUMENT
 
         if suffix == ".bas":
             return VBAModuleType.STANDARD
@@ -430,12 +522,11 @@ class VBAComponentHandler:
                         return self.determine_cls_type(header)
                 except Exception:
                     logger.debug(f"Could not read content from {file_path}, treating as regular class module")
-            else:
-                # Use separate header file
-                header_file = file_path.with_suffix(".header")
-                if header_file.exists():
-                    with open(header_file, "r", encoding=encoding) as f:
-                        return self.determine_cls_type(f.read())
+            # Use separate header file (also when the file was expected to carry its own header but does not)
+            header_file = file_path.with_suffix(".header")
+            if header_file.exists():
+                with open(header_file, "r", encoding=header_encoding or encoding) as f:
+                    return self.determine_cls_type(f.read())
 
             logger.debug(f"No header file found for {file_path}, treating as regular class module")
             return VBAModuleType.CLASS
@@ -654,32 +745,6 @@ class VBAComponentHandler:
 
         return True  # Other types are less strict about headers
 
-    def _update_module_content(self, component: Any, content: str) -> None:
-        """Update the content of an existing module.
-
-        When updating content directly in the VBA editor (without full import),
-        we must not include header information as it can't be processed by
-        the VBA project.
-
-        Args:
-            component: VBA component to update
-            content: New content to set
-        """
-        try:
-            # For direct updates, we want just the code without any header
-            # manipulation - the existing module already has its header
-            if component.CodeModule.CountOfLines > 0:
-                component.CodeModule.DeleteLines(1, component.CodeModule.CountOfLines)
-
-            # Filter out hidden member attributes (Issue #16)
-            if content.strip():
-                component.CodeModule.AddFromString(_filter_attributes(content))
-
-            logger.debug(f"Updated content for: {component.Name}")
-        except Exception as e:
-            logger.error(f"Failed to update content for {component.Name}: {str(e)}")
-            raise VBAError("Failed to update module content") from e
-
     def get_rubberduck_folder(self, code: str) -> Tuple[str, str]:
         """Find Rubberduck @Folder in VBA code.
 
@@ -836,6 +901,8 @@ class OfficeVBAHandler(ABC):
         open_folder: bool = False,
         in_file_headers: bool = False,
         skip_empty: bool = False,
+        include: Optional[Sequence[str]] = None,
+        exclude: Optional[Sequence[str]] = None,
     ):
         """Initialize the VBA handler."""
         try:
@@ -843,16 +910,25 @@ class OfficeVBAHandler(ABC):
             self.doc_path, self.vba_dir = get_document_paths(
                 doc_path, None, vba_dir, get_placeholders_for_config_key(CONFIG_KEY_VBA_DIRECTORY)
             )
+            # Encoding of the source files in the VBA directory; None means "detect it for each file".
             self.encoding = encoding
+            # Encoding of the files the VBA editor itself reads and writes (VBComponent.Export,
+            # VBComponents.Import): always the Windows ANSI code page, whatever the source files use.
+            self.office_encoding = get_windows_ansi_codepage() or "cp1252"
+            self._failed_exports: list[str] = []
             self.verbose = verbose
             self.save_headers = save_headers
             self.use_rubberduck_folders = use_rubberduck_folders
             self.open_folder = open_folder
             self.in_file_headers = in_file_headers
             self.skip_empty = skip_empty
+            self.module_filter = ModuleFilter(include, exclude)
             self.app = None
             self.doc = None
-            self.component_handler = VBAComponentHandler(use_rubberduck_folders)
+            # Set while attaching: was the application running, was the document open, before vba-edit came?
+            self._app_was_running = False
+            self._document_was_open = False
+            self.component_handler = VBAComponentHandler(use_rubberduck_folders, app_name=self.app_name)
 
             # Configure logging
             log_level = logging.DEBUG if verbose else logging.INFO
@@ -860,12 +936,15 @@ class OfficeVBAHandler(ABC):
 
             logger.debug(f"Initialized {self.__class__.__name__} with document: {doc_path}")
             logger.debug(f"VBA directory: {self.vba_dir}")
-            logger.debug(f"Using encoding: {encoding}")
+            logger.debug(f"Source file encoding: {encoding or 'detected per file'}")
+            logger.debug(f"VBA editor encoding: {self.office_encoding}")
             logger.debug(f"Save headers: {save_headers}")
             logger.debug(f"In-file headers: {in_file_headers}")
             logger.debug(f"Rubberduck folders: {use_rubberduck_folders}")
             logger.debug(f"Open folder after export: {open_folder}")
             logger.debug(f"Skip empty modules: {skip_empty}")
+            if self.module_filter.active:
+                logger.debug(f"Module filter: {self.module_filter.describe()}")
 
         except DocumentNotFoundError:
             raise  # Let it propagate
@@ -888,6 +967,59 @@ class OfficeVBAHandler(ABC):
     def document_type(self) -> str:
         """Get the document type string for error messages."""
         return "workbook" if self.app_name == "Excel" else "document"
+
+    def _file_encoding(self, path: Path) -> str:
+        """Encoding of a source file: the one given with --encoding, or detected for this file.
+
+        With --detect-encoding an existing file keeps the encoding it has; a file that does
+        not exist yet (or is empty) gets the Windows code page, like every file by default.
+        """
+        if self.encoding:
+            return self.encoding
+        try:
+            if Path(path).stat().st_size:
+                detected, _confidence = detect_vba_encoding(str(path))
+                # "utf-16" reads the byte order mark instead of leaving it in the text
+                return "utf-16" if detected.startswith("utf-16") else detected
+        except Exception as e:
+            logger.debug(f"Could not detect the encoding of {path}: {e}")
+        return self.office_encoding
+
+    def _read_source_file(self, path: Path, errors: str = "strict") -> str:
+        """Read a file from the VBA directory in its own encoding."""
+        with open(path, "r", encoding=self._file_encoding(path), errors=errors) as f:
+            return f.read()
+
+    def _write_source_file(self, path: Path, text: str) -> str:
+        """Write a file to the VBA directory and return the encoding that was used."""
+        encoding = self._file_encoding(path)
+        with open(path, "w", encoding=encoding) as f:
+            f.write(text)
+        return encoding
+
+    def _check_office_encoding(self, name: str, text: str) -> None:
+        """Refuse text that cannot be written for VBComponents.Import, before anything is changed."""
+        try:
+            text.encode(self.office_encoding)
+        except UnicodeEncodeError as e:
+            raise VBAError(
+                f"{name} contains a character the VBA editor cannot store in its code page "
+                f"({self.office_encoding}): {text[e.start : e.end]!r}"
+            ) from e
+
+    def _write_office_file(self, path: Path, text: str) -> None:
+        """Write a file for VBComponents.Import, which reads the Windows code page only."""
+        self._check_office_encoding(path.stem, text)
+        with open(path, "w", encoding=self.office_encoding) as f:
+            f.write(text)
+
+    def _vbe_reads_file_as(self, path: Path, content: str) -> bool:
+        """True if the VBA editor, importing ``path`` as it is, would get exactly ``content``."""
+        try:
+            as_office = Path(path).read_bytes().decode(self.office_encoding)
+        except (OSError, UnicodeError):
+            return False
+        return as_office.replace("\r\n", "\n").strip() == content.replace("\r\n", "\n").strip()
 
     def _resolve_vbaproject_placeholder(self, vba_project_name: str) -> None:
         """Resolve {vbaproject} placeholder in vba_dir after VBA project name is known."""
@@ -979,6 +1111,9 @@ class OfficeVBAHandler(ABC):
             if self.app is None:
                 logger.debug(f"Initializing {self.app_name} application")
                 self.app = win32com.client.Dispatch(self.app_progid)
+                # Dispatch attaches to a running instance when there is one. A freshly started
+                # automation instance is invisible, the user's own instance is visible.
+                self._app_was_running = self.app.Visible is True
                 if self.app_name != "Access":
                     self.app.Visible = True
         except Exception as e:
@@ -996,7 +1131,7 @@ class OfficeVBAHandler(ABC):
             VBAError: If .frm files are found and neither save_headers nor in_file_headers is enabled
         """
         if not self.save_headers and not self.in_file_headers:
-            if form_files := list(vba_dir.glob("*.frm")):
+            if form_files := self._find_vba_files("*.frm", vba_dir):
                 form_names = ", ".join(f.stem for f in form_files)
                 error_msg = (
                     f"\nERROR: Found UserForm files ({form_names}) but preferred header option is not enabled!\n"
@@ -1056,17 +1191,40 @@ class OfficeVBAHandler(ABC):
                 self._check_file_extension_mismatch()
 
                 self.initialize_app()
-                logger.debug(f"Opening document: {self.doc_path}")
-                self.doc = self._open_document_impl()
+                already_open = self._already_open_document()
+                if already_open is not None:
+                    logger.debug(f"Document is already open, attaching: {self.doc_path}")
+                    self.doc = already_open
+                    self._document_was_open = True
+                else:
+                    logger.debug(f"Opening document: {self.doc_path}")
+                    self.doc = self._open_document_impl()
+                    self._document_was_open = False
+                    if self.doc is None:
+                        raise VBAError(self._open_refused_message())
         except Exception as e:
             error_msg = f"Failed to open document: {self.doc_path}"
             logger.error(f"{error_msg}: {str(e)}")
             raise VBAError(error_msg) from e
 
+    def _open_refused_message(self) -> str:
+        """Explain why the application returned no document instead of opening it."""
+        return open_refused_message(self._open_documents(), self.app_name, self.document_type, self.doc_path)
+
     @abstractmethod
     def _open_document_impl(self) -> Any:
         """Implementation-specific document opening logic."""
         pass
+
+    def _open_documents(self) -> Any:
+        """The application's collection of open documents, or None if it has no such collection."""
+        collections = {"Excel": "Workbooks", "Word": "Documents", "PowerPoint": "Presentations"}
+        attribute = collections.get(self.app_name)
+        return getattr(self.app, attribute) if attribute and self.app is not None else None
+
+    def _already_open_document(self) -> Any:
+        """Return the document if the application already has it open, otherwise None."""
+        return find_open_document(self._open_documents(), "FullName", str(self.doc_path))
 
     def save_document(self) -> None:
         """Save the document if it's open."""
@@ -1078,14 +1236,18 @@ class OfficeVBAHandler(ABC):
                 raise VBAError("Failed to save document") from e
 
     def close_document(self) -> None:
-        """Close the currently open document and application if no other documents are open.
+        """Close the document vba-edit opened, and the application vba-edit started.
 
-        This method closes the document without saving and sets self.doc to None.
-        If there are no other open documents (besides the one being closed),
-        it also closes the application.
-        It's primarily used after export operations to clean up resources.
+        A document that was already open when vba-edit attached to it is left
+        open, together with the application: closing it would discard the
+        user's unsaved changes. Used after export to clean up what the export
+        itself opened.
         """
         if self.doc is None:
+            return
+        if self._document_was_open:
+            logger.info(f"The {self.document_type} was already open and is left open.")
+            self.doc = None
             return
         try:
             # Check document count BEFORE closing to decide if we should close app
@@ -1123,13 +1285,20 @@ class OfficeVBAHandler(ABC):
             if self.app_name == "Access":
                 # Access handles close differently
                 self.app.CloseCurrentDatabase()
+            elif self.app_name == "PowerPoint":
+                # Presentation.Close takes no arguments; marked as saved, it closes without asking
+                self.doc.Saved = True
+                self.doc.Close()
             else:
-                # Excel, Word, PowerPoint use Close method
+                # Excel and Word
                 self.doc.Close(SaveChanges=False)
             self.doc = None
             logger.info(f"{self.document_type.capitalize()} closed successfully")
 
-            # Now close the application if appropriate
+            # Now close the application if appropriate: only one that vba-edit started itself
+            if should_close_app and self._app_was_running:
+                logger.debug(f"{self.app_name} was already running, leaving it open")
+                should_close_app = False
             if should_close_app and self.app is not None:
                 try:
                     logger.debug(f"No other documents open, closing {self.app_name} application")
@@ -1215,10 +1384,16 @@ class OfficeVBAHandler(ABC):
         from --save-headers to --in-file-headers or no headers.
         """
         try:
-            # Find all .header files
-            header_files = list(self.vba_dir.glob("*.header"))
-            if self.use_rubberduck_folders:
-                header_files.extend(self.vba_dir.rglob("*.header"))
+            # Find all .header files (in the Rubberduck subfolders too)
+            header_files = self._find_vba_files("*.header")
+
+            # --include / --exclude: the header of a module this run does not touch stays,
+            # otherwise its code file would be left without the header it needs for import.
+            if self.module_filter.active:
+                in_scope = [f for f in header_files if self._header_file_in_scope(f)]
+                if kept := len(header_files) - len(in_scope):
+                    logger.info(f"Keeping {kept} .header file(s) of modules outside the module filter.")
+                header_files = in_scope
 
             if header_files:
                 logger.info(f"Cleaning up {len(header_files)} old .header file(s)...")
@@ -1232,6 +1407,15 @@ class OfficeVBAHandler(ABC):
             logger.warning(f"Error during header file cleanup: {e}")
             # Don't fail the export if cleanup fails
 
+    def _header_file_in_scope(self, header_file: Path) -> bool:
+        """True if a .header file belongs to a module the active filter selects.
+
+        A header follows its code file. One without a code file cannot be matched
+        against file-name patterns and is left alone while a filter is active.
+        """
+        code_files = [f for ext in (".bas", ".cls", ".frm") if (f := header_file.with_suffix(ext)).exists()]
+        return bool(code_files) and all(self.module_filter.allows_file(f, self.vba_dir) for f in code_files)
+
     def _check_existing_vba_files(self) -> list:
         """Check if VBA files already exist in the export directory.
 
@@ -1243,15 +1427,47 @@ class OfficeVBAHandler(ABC):
 
         try:
             for ext in vba_extensions:
-                if self.use_rubberduck_folders:
-                    existing_files.extend(self.vba_dir.rglob(f"*{ext}"))
-                else:
-                    existing_files.extend(self.vba_dir.glob(f"*{ext}"))
+                existing_files.extend(self._find_vba_files(f"*{ext}"))
+
+            # Only files the current filter would actually touch count as "existing"
+            if self.module_filter.active:
+                existing_files = [f for f in existing_files if self.module_filter.allows_file(f, self.vba_dir)]
 
             return existing_files
         except Exception as e:
             logger.debug(f"Error checking for existing files: {e}")
             return []
+
+    def _find_vba_files(self, pattern: str, base_dir: Optional[Path] = None) -> list[Path]:
+        """Return the files matching ``pattern`` in the VBA directory.
+
+        With --rubberduck-folders the Rubberduck subfolders are searched too. Hidden
+        folders (the ``.vba-edit`` state of bidirectional mode, import staging) are skipped.
+        """
+        base_dir = Path(base_dir) if base_dir is not None else self.vba_dir
+        if not self.use_rubberduck_folders:
+            return sorted(base_dir.glob(pattern))
+        return sorted(p for p in base_dir.rglob(pattern) if not self._is_hidden_path(p, base_dir))
+
+    @staticmethod
+    def _is_hidden_path(path: Path, base_dir: Path) -> bool:
+        """True when ``path`` lies in a dot-folder below ``base_dir``."""
+        try:
+            relative = Path(path).relative_to(base_dir)
+        except ValueError:
+            return False
+        return any(part.startswith(".") for part in relative.parts[:-1])
+
+    def _component_files_exist(self, base_name: str, extension: str) -> bool:
+        """True when the files a component would export to are already present.
+
+        That is the code file, plus the ``.header`` file in --save-headers mode. With
+        --rubberduck-folders the files may sit in any subfolder.
+        """
+        file_names = [f"{base_name}{extension}"]
+        if self.save_headers and not self.in_file_headers:
+            file_names.append(f"{base_name}.header")
+        return all(self._find_vba_files(file_name) for file_name in file_names)
 
     def _save_metadata(self, encodings: Dict[str, Dict[str, Any]]) -> None:
         """Save metadata including encoding information.
@@ -1266,7 +1482,7 @@ class OfficeVBAHandler(ABC):
             metadata = {
                 "source_document": str(self.doc_path),
                 "export_date": datetime.datetime.now().isoformat(),
-                "encoding_mode": "fixed",
+                "encoding_mode": "fixed" if self.encoding else "detect",
                 "header_mode": "inline" if self.in_file_headers else ("separate" if self.save_headers else "none"),
                 "encodings": encodings,
             }
@@ -1282,8 +1498,8 @@ class OfficeVBAHandler(ABC):
             logger.error(f"{error_msg}: {str(e)}")
             raise VBAError(error_msg) from e
 
-    def export_component(self, component: Any, directory: Path) -> None:
-        """Export a single VBA component."""
+    def export_component(self, component: Any, directory: Path) -> str:
+        """Export a single VBA component and return the encoding its code file was written in."""
         temp_file = None
         try:
             logger.debug(f"Starting component export for {component.Name}")
@@ -1297,8 +1513,8 @@ class OfficeVBAHandler(ABC):
             component.Export(str(temp_file))
             logger.debug("Component.Export completed")
 
-            # Read and process content
-            with open(temp_file, "r", encoding=self.encoding) as f:
+            # Read and process content. The VBA editor writes its code page, whatever the source files use.
+            with open(temp_file, "r", encoding=self.office_encoding) as f:
                 content = f.read()
 
             # Split content
@@ -1317,14 +1533,16 @@ class OfficeVBAHandler(ABC):
                 logger.debug(f"Created folder structure: {target_directory}")
 
             # Write files
-            self._write_component_files(name, header, code, info, target_directory)
+            used_encoding = self._write_component_files(name, header, code, info, target_directory)
             logger.debug(f"Component files written for {name} in {target_directory}")
 
-            # Handle form binaries if this is a UserForm
+            # Handle form binaries if this is a UserForm: VBComponent.Export wrote <name>.frx next to the
+            # temp file, so it has to follow the .frm into its Rubberduck folder
             if info["type"] == VBATypes.VBEXT_CT_MSFORM:
-                self._handle_form_binary_export(name)
+                self._handle_form_binary_export(name, directory, target_directory)
 
             logger.info(f"Exported: {name}" + (f" (folder: {folder_path})" if folder_path else ""))
+            return used_encoding
 
         except Exception as e:
             logger.error(f"Failed to export component {component.Name}: {str(e)}")
@@ -1358,10 +1576,11 @@ class OfficeVBAHandler(ABC):
             name = file_path.stem
 
             # Auto-detect header format
-            has_inline_headers = self.component_handler.has_inline_headers(file_path, encoding=self.encoding)
+            file_encoding = self._file_encoding(file_path)
+            has_inline_headers = self.component_handler.has_inline_headers(file_path, encoding=file_encoding)
 
-            # Check for separate header file
-            header_file = file_path.with_suffix(f"{file_path.suffix}.header")
+            # Check for separate header file (<Name>.header, as written by export --save-headers)
+            header_file = file_path.with_suffix(".header")
             has_separate_header = header_file.exists()
 
             # Warn if both formats exist (conflicting headers)
@@ -1373,8 +1592,20 @@ class OfficeVBAHandler(ABC):
 
             # Pass detected format to get_module_type
             module_type = self.component_handler.get_module_type(
-                file_path, in_file_headers=has_inline_headers, encoding=self.encoding
+                file_path,
+                in_file_headers=has_inline_headers,
+                encoding=file_encoding,
+                header_encoding=self._file_encoding(header_file),
             )
+            module_type = self._module_type_for_existing_component(name, module_type, components)
+
+            if module_type == VBAModuleType.FORM and not (has_inline_headers or self._read_header_file(file_path)):
+                # Without its header a UserForm cannot be imported; trying would delete the form
+                # and leave an empty UserForm1 behind.
+                raise VBAError(
+                    f"{file_path.name} has no header section, which a UserForm needs. Export the form again "
+                    f"with --in-file-headers or --save-headers. The form in the {self.document_type} was left unchanged."
+                )
 
             logger.debug(f"Processing module: {name} (Type: {module_type}, Inline headers: {has_inline_headers})")
 
@@ -1388,7 +1619,7 @@ class OfficeVBAHandler(ABC):
 
             # Handle any form binaries if needed
             if module_type == VBAModuleType.FORM:
-                self._handle_form_binary_import(name)
+                self._handle_form_binary_import(name, file_path)
 
             logger.info(f"Successfully processed: {file_path.name}")
 
@@ -1402,13 +1633,47 @@ class OfficeVBAHandler(ABC):
             logger.error(f"Failed to handle {file_path.name}: {str(e)}")
             raise VBAError(f"Failed to handle {file_path.name}") from e
 
+    def _module_type_for_existing_component(
+        self, name: str, module_type: VBAModuleType, components: Any
+    ) -> VBAModuleType:
+        """Correct a module type derived from the file with what the project actually holds.
+
+        File name and header only suggest whether a module is a document module;
+        an existing component settles it. Document modules can only be updated
+        in place, never removed or imported.
+
+        Args:
+            name: Component name
+            module_type: Module type derived from the file
+            components: VBA components collection
+
+        Returns:
+            The module type to import the file as
+        """
+        try:
+            component_type = int(components(name).Type)
+        except Exception:
+            return module_type  # No such component yet: the file decides.
+
+        if component_type == VBATypes.VBEXT_CT_DOCUMENT:
+            return VBAModuleType.DOCUMENT
+
+        if self.app_name == "Access" and module_type == VBAModuleType.DOCUMENT:
+            # An ordinary module that only carries a Form_ or Report_ name.
+            ordinary_types = {
+                VBATypes.VBEXT_CT_STDMODULE: VBAModuleType.STANDARD,
+                VBATypes.VBEXT_CT_CLASSMODULE: VBAModuleType.CLASS,
+            }
+            return ordinary_types.get(component_type, module_type)
+
+        return module_type
+
     def _import_with_in_file_headers(self, file_path: Path, components: Any, module_type: VBAModuleType) -> None:
         """Import VBA component when headers are embedded in files."""
         name = file_path.stem
 
         # Read the complete file content
-        with open(file_path, "r", encoding=self.encoding) as f:
-            full_content = f.read().strip()
+        full_content = self._read_source_file(file_path).strip()
 
         # Split into header and code
         header, code = self.component_handler.split_vba_content(full_content)
@@ -1416,35 +1681,56 @@ class OfficeVBAHandler(ABC):
         # Add Rubberduck folder annotation if enabled
         if self.use_rubberduck_folders:
             if folder_path := self.component_handler.get_folder_from_file_path(file_path, self.vba_dir):
-                code = self.component_handler.add_rubberduck_folder(code, folder_path)
+                annotated = self.component_handler.add_rubberduck_folder(code, folder_path)
+                if annotated != code:
+                    # A complete import (new classes, re-imported classes, UserForms) has to
+                    # carry the annotation too, not only the code-only updates further down.
+                    code = annotated
+                    full_content = f"{header}\n{code}" if header else code
 
         # Handle based on module type
         if module_type == VBAModuleType.DOCUMENT:
             self._update_document_module(name, code, components)
             return
 
-        try:
-            # Try to get existing component
-            component = components(name)
+        full_import = module_type == VBAModuleType.FORM or (module_type == VBAModuleType.CLASS and header)
+        component = self._existing_component(name, components)
 
-            # For UserForms and Class modules with headers, always use full import via temporary file
-            if module_type == VBAModuleType.FORM or (module_type == VBAModuleType.CLASS and header):
-                logger.debug(f"Using full import for {module_type.name.lower()} with headers: {name}")
-                components.Remove(component)
-                self._import_via_temp_file(name, full_content, components, file_path.suffix, original_file=file_path)
-            else:
-                # For standard modules or class modules without headers, just update content
-                logger.debug(f"Updating existing component: {name}")
-                self._update_module_content(component, code)
+        def import_complete_module() -> None:
+            self._import_via_temp_file(name, full_content, components, file_path.suffix, original_file=file_path)
 
-        except Exception:
-            # Component doesn't exist, create new
-            if module_type == VBAModuleType.FORM or (module_type == VBAModuleType.CLASS and header):
+        if component is None:
+            if full_import:
                 logger.debug(f"Creating new {module_type.name.lower()} with headers via import: {name}")
-                self._import_via_temp_file(name, full_content, components, file_path.suffix, original_file=file_path)
+                import_complete_module()
             else:
                 logger.debug(f"Creating new component: {name}")
                 self._create_new_component(name, code, module_type, components)
+        elif module_type == VBAModuleType.FORM or (
+            full_import and self._class_needs_full_import(component, header, code)
+        ):
+            # UserForms always, class modules only when the header or member attributes changed
+            logger.debug(f"Using full import for {module_type.name.lower()} with headers: {name}")
+            self._check_office_encoding(name, full_content)
+            self._replace_component(name, component, components, file_path.suffix, import_complete_module)
+            self._after_full_import(name)
+        else:
+            # Standard modules, and class modules whose header is unchanged: just update the code
+            logger.debug(f"Updating existing component: {name}")
+            self._update_module_content(component, code)
+
+    @staticmethod
+    def _existing_component(name: str, components: Any) -> Any:
+        """Return the component of that name, or None if the project has none.
+
+        Only a missing component justifies creating one; any failure while
+        updating an existing component must surface instead of producing a
+        second, differently named module.
+        """
+        try:
+            return components(name)
+        except Exception:
+            return None
 
     def _import_via_temp_file(
         self, name: str, full_content: str, components: Any, file_extension: str = ".cls", original_file: Path = None
@@ -1461,26 +1747,28 @@ class OfficeVBAHandler(ABC):
             file_extension: Original file extension (.frm, .cls, or .bas) - crucial for VBA to detect type!
             original_file: Optional path to original file (to avoid temp file issues with UserForms)
         """
-        # For UserForms with binary files (.frx), use the original file directly
-        # The temp file approach causes issues because:
-        # 1. Binary .frx files aren't copied
-        # 2. VBA Import uses VB_Name attribute, not filename
-        # 3. Temp files can cause naming conflicts
+        # A UserForm needs its .frx next to the .frm, under the same base name. The original
+        # file is imported as it is when that gives the VBA editor exactly this content: same
+        # code page, no annotation added by vba-edit, .frx beside it. Otherwise a copy is staged.
         if original_file and file_extension == ".frm":
-            try:
-                logger.debug(f"Importing UserForm directly from original file: {original_file}")
-                components.Import(str(original_file))
-                logger.info(f"Imported UserForm with embedded headers: {name}")
-                return
-            except Exception as e:
-                logger.warning(f"Direct import failed for {name}, falling back to temp file: {e}")
+            frx_source = self._form_binary_source(original_file)
+            frx_beside = frx_source is None or frx_source.parent == original_file.parent
+            if frx_beside and self._vbe_reads_file_as(original_file, full_content):
+                try:
+                    logger.debug(f"Importing UserForm directly from original file: {original_file}")
+                    components.Import(str(original_file))
+                    logger.info(f"Imported UserForm with embedded headers: {name}")
+                    return
+                except Exception as e:
+                    logger.warning(f"Direct import failed for {name}, falling back to a staged copy: {e}")
+            self._import_staged_form(name, full_content + "\n", frx_source, components)
+            logger.info(f"Imported UserForm with embedded headers: {name}")
+            return
 
-        # Use temp file for class modules or as fallback
+        # Class modules go through a temporary file in the VBA editor's code page
         temp_file = self.vba_dir / f"{name}_temp{file_extension}"
         try:
-            # Write complete content to temp file
-            with open(temp_file, "w", encoding=self.encoding) as f:
-                f.write(full_content)
+            self._write_office_file(temp_file, full_content)
 
             # Import the complete module using VBA's built-in import
             # This preserves all header attributes including VB_PredeclaredId
@@ -1493,6 +1781,76 @@ class OfficeVBAHandler(ABC):
             # Clean up temp file
             if temp_file.exists():
                 temp_file.unlink()
+
+    def _replace_component(
+        self, name: str, component: Any, components: Any, extension: str, import_replacement: Callable[[], None]
+    ) -> None:
+        """Remove a component and import its replacement; put the original back if that fails.
+
+        Office applies a removal at once, so a failed import would leave the project
+        without the class module or UserForm. The original is therefore exported first
+        (a UserForm together with its .frx) and imported again when the replacement
+        cannot be imported.
+        """
+        backup_dir = Path(tempfile.mkdtemp(prefix="vba-edit-backup-"))
+        backup_file = backup_dir / f"{name}{extension}"
+        try:
+            component.Export(str(backup_file))
+            if not backup_file.exists():
+                raise VBAError("the VBA editor wrote no export file")
+        except Exception as e:
+            shutil.rmtree(backup_dir, ignore_errors=True)
+            raise VBAError(
+                f"Could not make a safety copy of {name} before replacing it: {e}. "
+                f"The {self.document_type} was left unchanged."
+            ) from e
+
+        names_before = self._component_names(components)
+        components.Remove(component)
+        try:
+            import_replacement()
+        except Exception:
+            self._restore_component(name, components, backup_file, names_before)
+            raise
+        shutil.rmtree(backup_dir, ignore_errors=True)
+
+    @staticmethod
+    def _component_names(components: Any) -> Optional[set]:
+        """Names of all components, or None when the collection cannot be listed.
+
+        Right after a removal the VBA editor can still enumerate the removed component,
+        as an entry whose properties fail with "invalid handle"; such entries are skipped.
+        """
+        try:
+            listed = list(components)
+        except Exception:
+            return None
+        names = set()
+        for component in listed:
+            try:
+                names.add(str(component.Name))
+            except Exception:
+                continue
+        return names
+
+    def _restore_component(self, name: str, components: Any, backup_file: Path, names_before: Optional[set]) -> None:
+        """Import the safety copy of a component whose replacement could not be imported."""
+        try:
+            # A failed import can leave something behind: a half-built module, an empty UserForm1
+            names_now = self._component_names(components)
+            if names_before is not None and names_now is not None:
+                for leftover in sorted(names_now - (names_before - {name})):
+                    components.Remove(components(leftover))
+            components.Import(str(backup_file))
+            self._after_full_import(name)
+        except Exception as e:
+            logger.error(
+                f"Import of {name} failed and the original could not be put back: {e}. A copy of the "
+                f"original is in {backup_file.parent}; import it in the VBA editor with File > Import File."
+            )
+            return
+        logger.warning(f"Import of {name} failed; the original {name} was put back.")
+        shutil.rmtree(backup_file.parent, ignore_errors=True)
 
     def _create_new_component(self, name: str, code: str, module_type: VBAModuleType, components: Any) -> None:
         """Create a new VBA component with just the code portion."""
@@ -1529,32 +1887,144 @@ class OfficeVBAHandler(ABC):
             self._update_document_module(name, code, components)
             return
 
-        try:
-            # Try to get existing component
-            component = components(name)
-
-            if self._should_force_import(module_type):
-                # Remove and reimport if required
-                logger.debug(f"Forcing full import for: {name}")
-                components.Remove(component)
-                self._import_new_module(name, code, module_type, components)
+        component = self._existing_component(name, components)
+        if component is not None:
+            header = self._read_header_file(file_path) if module_type == VBAModuleType.CLASS else ""
+            if module_type == VBAModuleType.CLASS and self._class_needs_full_import(component, header, code):
+                # The header (or member attributes) changed: only VBComponents.Import can apply that
+                logger.debug(f"Header changed, full import for class module: {name}")
+                content = self.component_handler.prepare_import_content(name, module_type, header, code)
+                self._check_office_encoding(name, content)
+                self._replace_component(
+                    name,
+                    component,
+                    components,
+                    file_path.suffix,
+                    lambda: self._import_via_temp_file(name, content, components, file_path.suffix),
+                )
+                self._after_full_import(name)
+            elif module_type == VBAModuleType.FORM:
+                # A UserForm needs its header and .frx: only a real Import can apply them
+                logger.debug(f"Full import for UserForm: {name}")
+                self._import_form_with_separate_header(name, file_path, code, components, existing=component)
             else:
                 # Update existing module content in-place
                 logger.debug(f"Updating existing component: {name}")
                 self._update_module_content(component, code)
-
-        except Exception:
+        else:
             # Component doesn't exist, create new
             logger.debug(f"Creating new module: {name}")
+            if module_type == VBAModuleType.FORM:
+                self._import_form_with_separate_header(name, file_path, code, components)
+                return
             # For new modules, we need header information
             header = self._read_header_file(file_path)
-            if not header and module_type in [VBAModuleType.CLASS, VBAModuleType.FORM]:
+            if header and module_type == VBAModuleType.CLASS:
+                # Module attributes from the .header file (VB_PredeclaredId, VB_Exposed, ...) only
+                # arrive with a real import, exactly as with in-file headers.
+                logger.debug(f"Creating new class module with its header via import: {name}")
+                content = self.component_handler.prepare_import_content(name, module_type, header, code)
+                self._import_via_temp_file(name, content, components, file_path.suffix)
+                return
+            if not header and module_type == VBAModuleType.CLASS:
                 header = self.component_handler.create_minimal_header(name, module_type)
                 logger.debug(f"Created minimal header for new module: {name}")
 
             # Prepare content for new module
             content = self.component_handler.prepare_import_content(name, module_type, header, code)
             self._import_new_module(name, content, module_type, components)
+
+    def _class_needs_full_import(self, component: Any, header: str, code: str) -> bool:
+        """Decide whether an existing class module must be removed and imported again.
+
+        CodeModule.AddFromString cannot change module attributes (VB_PredeclaredId,
+        VB_Exposed, ...) and rejects member attributes (VB_UserMemId, ...); only
+        VBComponents.Import applies them. Re-importing has side effects, though: in
+        Access the module becomes a new, unsaved object that asks for a name on the
+        next save (issue #122). So re-import only when it buys something.
+
+        Args:
+            component: The existing component
+            header: Header section of the file being imported (may be empty)
+            code: Code section of the file being imported
+
+        Returns:
+            True when the header differs from the component's current header or the
+            code carries member attributes; False when replacing the code is enough
+        """
+        if _has_member_attributes(code):
+            logger.debug(f"{component.Name}: member attributes present, full import needed")
+            return True
+        if not header:
+            return False  # Nothing to apply; the module keeps its attributes
+        current_header = self._current_component_header(component)
+        if current_header is None:
+            return True  # Cannot compare: behave as before
+        changed = _normalized_header(current_header) != _normalized_header(header)
+        if changed:
+            logger.debug(f"{component.Name}: header changed, full import needed")
+        return changed
+
+    def _current_component_header(self, component: Any) -> Optional[str]:
+        """Export the component to a temporary file and return its header, or None on failure."""
+        temp_file = self.vba_dir / f"{component.Name}_current.tmp"
+        try:
+            component.Export(str(temp_file))
+            with open(temp_file, "r", encoding=self.office_encoding, errors="replace") as f:
+                header, _code = self.component_handler.split_vba_content(f.read())
+            return header
+        except Exception as e:
+            logger.debug(f"Could not read the current header of {component.Name}: {e}")
+            return None
+        finally:
+            try:
+                if temp_file.exists():
+                    temp_file.unlink()
+            except OSError:
+                pass
+
+    def _after_full_import(self, name: str) -> None:
+        """Hook for application-specific follow-up after a remove-and-import (Access saves the module)."""
+
+    def _import_form_with_separate_header(
+        self, name: str, file_path: Path, code: str, components: Any, existing: Any = None
+    ) -> None:
+        """Import a UserForm whose header lives in <Name>.header.
+
+        VBComponents.Import needs one .frm file with the header and the code, and
+        the .frx next to it under the same base name. Both are prepared in a
+        temporary folder before an existing form is removed, so a failure while
+        preparing leaves the form untouched.
+        """
+        header = self._read_header_file(file_path)
+        if not header:
+            raise VBAError(f"UserForm {name} has no header; export it with --save-headers or --in-file-headers first.")
+        self._import_staged_form(name, f"{header}\n{code}\n", self._form_binary_source(file_path), components, existing)
+        logger.info(f"Imported UserForm with separate header: {name}")
+
+    def _import_staged_form(
+        self, name: str, frm_content: str, frx_source: Optional[Path], components: Any, existing: Any = None
+    ) -> None:
+        """Import a UserForm from a staging folder holding ``<name>.frm`` and its ``.frx``.
+
+        ``VBComponents.Import`` needs one .frm with header and code, and the .frx next
+        to it under the same base name. Both are prepared before an existing form is
+        removed, so a failure while preparing leaves the form untouched; if the import
+        itself fails, the removed form is put back.
+        """
+        temp_dir = self.vba_dir / f".{name}_import_tmp"
+        try:
+            temp_dir.mkdir(exist_ok=True)
+            temp_frm = temp_dir / f"{name}.frm"
+            self._write_office_file(temp_frm, frm_content)
+            if frx_source is not None:
+                shutil.copy2(str(frx_source), str(temp_dir / f"{name}.frx"))
+            if existing is not None:
+                self._replace_component(name, existing, components, ".frm", lambda: components.Import(str(temp_frm)))
+            else:
+                components.Import(str(temp_frm))
+        finally:
+            shutil.rmtree(temp_dir, ignore_errors=True)
 
     def _should_force_import(self, module_type: VBAModuleType) -> bool:
         """Determine if a module type requires full import instead of content update.
@@ -1641,70 +2111,96 @@ class OfficeVBAHandler(ABC):
             component: VBA component to update
             content: New content to set
         """
-        try:
-            # For direct updates, we want just the code without any header
-            # manipulation - the existing module already has its header
-            if component.CodeModule.CountOfLines > 0:
-                component.CodeModule.DeleteLines(1, component.CodeModule.CountOfLines)
+        # For direct updates, we want just the code without any header
+        # manipulation - the existing module already has its header
+        name = str(component.Name)
+        self._replace_module_code(name, component, content)
+        logger.debug(f"Updated content for: {name}")
 
-            # Filter out hidden member attributes (Issue #16)
-            if content.strip():
-                component.CodeModule.AddFromString(_filter_attributes(content))
+    def _handle_form_binary_export(
+        self, name: str, export_directory: Optional[Path] = None, target_directory: Optional[Path] = None
+    ) -> None:
+        """Place a UserForm's .frx next to its exported .frm and make it read-only.
 
-            logger.debug(f"Updated content for: {component.Name}")
-        except Exception as e:
-            logger.error(f"Failed to update content for {component.Name}: {str(e)}")
-            raise VBAError("Failed to update module content") from e
+        ``VBComponent.Export`` writes ``<name>.frx`` beside the file it was given, i.e. into
+        ``export_directory`` (the VBA directory). With --rubberduck-folders the .frm is then
+        written to ``target_directory``, the module's @Folder, and the .frx has to move there
+        too: ``VBComponents.Import`` only finds the binary next to the .frm.
 
-    def _handle_form_binary_export(self, name: str) -> None:
-        """Handle form binary (.frx) export.
-
-        Sets exported .frx files as read-only to prevent accidental modification,
-        which would corrupt the UserForm and cause deletion from VBA project.
-
-        On re-export, automatically removes read-only flag before overwriting.
+        A relocated .frx is set read-only because editing it corrupts the UserForm, which the
+        VBA project then deletes; on re-export the flag is lifted before overwriting. A .frx the
+        VBE wrote straight to its final place is left as is, so the next Export can overwrite it.
         """
+        export_directory = export_directory or self.vba_dir
+        target_directory = target_directory or export_directory
         try:
-            frx_source = resolve_path(f"{name}.frx", Path(self.doc.FullName).parent)
-            if frx_source.exists():
-                frx_target = resolve_path(f"{name}.frx", self.vba_dir)
-                # Skip copy when source and target are the same file (vba_dir == workbook dir)
+            frx_target = resolve_path(f"{name}.frx", target_directory)
+            candidates = [
+                resolve_path(f"{name}.frx", export_directory),
+                resolve_path(f"{name}.frx", Path(self.doc.FullName).parent),
+            ]
+            frx_source = next((p for p in candidates if p.exists()), None)
+            if frx_source is None:
+                return
+            try:
                 if frx_source.resolve() == frx_target.resolve():
-                    logger.debug(f"Skipping form binary copy for {name}.frx: source and target are the same file")
+                    logger.debug(f"Form binary already in place: {frx_target}")
                     return
-                try:
-                    # If target exists and is read-only, make it writable before copying
-                    if frx_target.exists():
-                        import stat
-
-                        current_mode = os.stat(str(frx_target)).st_mode
-                        if not (current_mode & stat.S_IWRITE):
-                            # File is read-only, make it writable
-                            os.chmod(str(frx_target), current_mode | stat.S_IWRITE)
-                            logger.debug(f"Temporarily removed read-only flag from {frx_target.name}")
-
+                self._make_writable(frx_target)
+                if frx_source.parent.resolve() == Path(export_directory).resolve():
+                    shutil.move(str(frx_source), str(frx_target))  # Export left it in the VBA directory root
+                else:
                     shutil.copy2(str(frx_source), str(frx_target))
-
-                    # Make the exported .frx file read-only to prevent accidental modification
-                    import stat
-
-                    current_mode = os.stat(str(frx_target)).st_mode
-                    os.chmod(str(frx_target), current_mode & ~stat.S_IWRITE)
-                    logger.debug(f"Exported form binary (read-only): {frx_target}")
-                except (OSError, shutil.Error) as e:
-                    logger.error(f"Failed to copy form binary {name}.frx: {e}")
-                    raise VBAError(f"Failed to export form binary {name}.frx") from e
+                self._make_read_only(frx_target)
+                logger.debug(f"Exported form binary (read-only): {frx_target}")
+            except (OSError, shutil.Error) as e:
+                logger.error(f"Failed to copy form binary {name}.frx: {e}")
+                raise VBAError(f"Failed to export form binary {name}.frx") from e
         except PathError as e:
             raise VBAError(f"Failed to handle form binary path: {str(e)}") from e
 
-    def _handle_form_binary_import(self, name: str) -> None:
+    @staticmethod
+    def _make_writable(path: Path) -> None:
+        """Lift the read-only flag from ``path`` if it exists and is read-only."""
+        if path.exists():
+            import stat
+
+            current_mode = os.stat(str(path)).st_mode
+            if not (current_mode & stat.S_IWRITE):
+                os.chmod(str(path), current_mode | stat.S_IWRITE)
+                logger.debug(f"Temporarily removed read-only flag from {path.name}")
+
+    @staticmethod
+    def _make_read_only(path: Path) -> None:
+        """Set the read-only flag on ``path``."""
+        import stat
+
+        current_mode = os.stat(str(path)).st_mode
+        os.chmod(str(path), current_mode & ~stat.S_IWRITE)
+
+    def _form_binary_source(self, frm_path: Path) -> Optional[Path]:
+        """Return the .frx that belongs to a .frm file, or None when there is none.
+
+        The binary is expected next to the form file. Exports made with
+        --rubberduck-folders before 0.6.0 left it in the VBA directory root while
+        the .frm went into its @Folder, so the root is checked as a fallback.
+        """
+        beside = frm_path.with_suffix(".frx")
+        if beside.exists():
+            return beside
+        in_root = self.vba_dir / f"{frm_path.stem}.frx"
+        if in_root.exists():
+            return in_root
+        return None
+
+    def _handle_form_binary_import(self, name: str, frm_path: Optional[Path] = None) -> None:
         """Handle form binary (.frx) import.
 
         Temporarily removes read-only flag if needed to allow copying.
         """
         try:
-            frx_source = resolve_path(f"{name}.frx", self.vba_dir)
-            if frx_source.exists():
+            frx_source = self._form_binary_source(frm_path) if frm_path else resolve_path(f"{name}.frx", self.vba_dir)
+            if frx_source is not None and frx_source.exists():
                 frx_target = resolve_path(f"{name}.frx", Path(self.doc.FullName).parent)
                 # Skip copy when source and target are the same file (vba_dir == workbook dir)
                 if frx_source.resolve() == frx_target.resolve():
@@ -1728,39 +2224,95 @@ class OfficeVBAHandler(ABC):
         except PathError as e:
             raise VBAError(f"Failed to handle form binary path: {str(e)}") from e
 
-    @abstractmethod
     def _update_document_module(self, name: str, code: str, components: Any) -> None:
-        """Update an existing document module."""
-        pass
+        """Replace the code of an existing document module in place.
+
+        Document modules (ThisWorkbook, sheets, ThisDocument, slides, Access forms and
+        reports) belong to their host object and cannot be removed or imported.
+
+        Args:
+            name: Name of the module
+            code: New code to insert
+            components: VBA components collection
+
+        Raises:
+            VBAError: If the module does not exist or the update fails
+        """
+        try:
+            component = components(name)
+        except Exception as e:
+            raise VBAError(self._missing_document_module_message(name)) from e
+
+        self._replace_module_code(name, component, code)
+        logger.info(f"Updated document module: {name}")
+
+    def _missing_document_module_message(self, name: str) -> str:
+        """Explain that a document module is not in the project (overridden per application)."""
+        return f"Document module {name} does not exist in the {self.document_type}."
+
+    def _replace_module_code(self, name: str, component: Any, code: str) -> None:
+        """Replace a module's code; put the previous code back if that fails.
+
+        Office keeps module changes immediately, so a failed update must not leave
+        the module empty.
+        """
+        try:
+            module = component.CodeModule
+            previous_code = module.Lines(1, module.CountOfLines) if module.CountOfLines > 0 else ""
+
+            try:
+                # Clear existing code
+                if module.CountOfLines > 0:
+                    module.DeleteLines(1, module.CountOfLines)
+
+                # Add new code if not empty (filter hidden member attributes - Issue #16)
+                if code.strip():
+                    module.AddFromString(_filter_attributes(code))
+            except Exception:
+                self._restore_module_code(name, module, previous_code)
+                raise
+
+        except Exception as e:
+            raise VBAError(f"Failed to update module {name}") from e
+
+    @staticmethod
+    def _restore_module_code(name: str, module: Any, previous_code: str) -> None:
+        """Put back the code a module had before a failed update (best effort)."""
+        try:
+            if module.CountOfLines > 0:
+                module.DeleteLines(1, module.CountOfLines)
+            if previous_code.strip():
+                module.AddFromString(previous_code)
+            logger.warning(f"Update of {name} failed; its previous code was restored.")
+        except Exception as restore_error:
+            logger.error(f"Update of {name} failed and its previous code could not be restored: {restore_error}")
 
     def _read_header_file(self, code_file: Path) -> str:
-        """Read the header file if it exists."""
-        if self.in_file_headers:
-            # Extract header from the code file itself
-            try:
-                with open(code_file, "r", encoding=self.encoding) as f:
-                    content = f.read().strip()
-                header, _ = self.component_handler.split_vba_content(content)
+        """Return the header for a code file: embedded in the file, or from its <Name>.header file.
+
+        Import detects the header format automatically, so both places are
+        checked whatever --in-file-headers / --save-headers say.
+        """
+        try:
+            content = self._read_source_file(code_file).strip()
+            header, _ = self.component_handler.split_vba_content(content)
+            if header:
                 return header
+        except Exception as e:
+            logger.debug(f"Could not read header from code file {code_file}: {e}")
+
+        header_file = code_file.with_suffix(".header")
+        if header_file.exists():
+            try:
+                return self._read_source_file(header_file).strip()
             except Exception as e:
-                logger.debug(f"Could not read header from code file {code_file}: {e}")
-                return ""
-        else:
-            # Use existing logic for separate header files
-            header_file = code_file.with_suffix(".header")
-            if header_file.exists():
-                try:
-                    with open(header_file, "r", encoding=self.encoding) as f:
-                        return f.read().strip()
-                except Exception as e:
-                    logger.debug(f"Could not read header file {header_file}: {e}")
-            return ""
+                logger.debug(f"Could not read header file {header_file}: {e}")
+        return ""
 
     def _read_code_file(self, code_file: Path) -> str:
         """Read the code file."""
         try:
-            with open(code_file, "r", encoding=self.encoding) as f:
-                content = f.read().strip()
+            content = self._read_source_file(code_file).strip()
 
             if not self.in_file_headers:
                 return content
@@ -1771,8 +2323,8 @@ class OfficeVBAHandler(ABC):
             logger.error(f"Failed to read code file {code_file}: {str(e)}")
             raise VBAError(f"Failed to read VBA code file: {code_file}") from e
 
-    def _write_component_files(self, name: str, header: str, code: str, info: Dict[str, Any], directory: Path) -> None:
-        """Write component files with proper encoding.
+    def _write_component_files(self, name: str, header: str, code: str, info: Dict[str, Any], directory: Path) -> str:
+        """Write component files and return the encoding of the code file.
 
         Args:
             name: Name of the VBA component
@@ -1781,38 +2333,42 @@ class OfficeVBAHandler(ABC):
             info: Component information dictionary
             directory: Target directory
         """
+        code_file = directory / f"{name}{info['extension']}"
         if self.in_file_headers and header:
             # Combine header and code in single file
-            combined_content = f"{header}\n{code}"
-            code_file = directory / f"{name}{info['extension']}"
-            with open(code_file, "w", encoding=self.encoding) as f:
-                f.write(combined_content + "\n")
+            used_encoding = self._write_source_file(code_file, f"{header}\n{code}\n")
             logger.debug(f"Saved code file with embedded header: {code_file}")
         else:
             # Save header if enabled and header content exists
             if self.save_headers and header:
                 header_file = directory / f"{name}.header"
-                with open(header_file, "w", encoding=self.encoding) as f:
-                    f.write(header + "\n")
+                self._write_source_file(header_file, header + "\n")
                 logger.debug(f"Saved header file: {header_file}")
 
             # Save code file
-            code_file = directory / f"{name}{info['extension']}"
-            with open(code_file, "w", encoding=self.encoding) as f:
-                f.write(code + "\n")
+            used_encoding = self._write_source_file(code_file, code + "\n")
             logger.debug(f"Saved code file: {code_file}")
+        return used_encoding
 
     def _handle_toml_change(self, toml_path: str) -> None:
         """Re-import VBA references when a refs.toml file changes."""
         try:
             from vba_edit.reference_manager import ReferenceManager
 
-            manager = ReferenceManager(self.doc)
+            manager = ReferenceManager(self.doc, vb_project=self.get_vba_project())
             stats = manager.import_from_toml(toml_path)
             added = stats.get("added", 0)
             skipped = stats.get("skipped", 0)
             failed = stats.get("failed", 0)
-            logger.info(f"References re-imported: {added} added, {skipped} skipped, {failed} failed")
+            summary = f"References re-imported: {added} added, {skipped} skipped, {failed} failed"
+            if failed:
+                logger.warning(f"{summary} - see the messages above")
+            else:
+                logger.info(summary)
+            if added:
+                # Like a synced code change: without a save the new references are gone
+                # when the document is closed without saving.
+                self.save_document()
         except Exception as e:
             logger.warning(f"Could not re-import references: {e}")
 
@@ -1863,6 +2419,12 @@ class OfficeVBAHandler(ABC):
             # Only include files with VBA extensions, but exclude temp files
             # Temp files have pattern: *_temp.{bas,cls,frm}
             if path.suffix.lower() in vba_extensions and not path.stem.endswith("_temp"):
+                if self._is_hidden_path(path, self.vba_dir):
+                    continue  # import staging folders and .vba-edit state, seen with --rubberduck-folders
+                # --include / --exclude apply to every watcher event, deletions included
+                if self.module_filter.active and not self.module_filter.allows_file(path, self.vba_dir):
+                    logger.debug(f"Ignoring change to filtered-out file: {path.name}")
+                    continue
                 vba_changes.append((change_type, file_path))
             elif watch_references and path.name == refs_toml_name and change_type == Change.modified:
                 toml_changes.append((change_type, file_path))
@@ -1894,6 +2456,8 @@ class OfficeVBAHandler(ABC):
         """
         try:
             logger.info(f"Watching for changes in {self.vba_dir}...")
+            if self.module_filter.active:
+                logger.info(f"Module filter active ({self.module_filter.describe()})")
             last_check_time = time.time()
             check_interval = 5  # Check connection every 5 seconds
 
@@ -1934,8 +2498,7 @@ class OfficeVBAHandler(ABC):
         Used by import_vba to skip empty module files when skip_empty is set.
         """
         try:
-            with open(vba_file, "r", encoding=self.encoding, errors="replace") as f:
-                content = f.read()
+            content = self._read_source_file(vba_file, errors="replace")
             _, code = self.component_handler.split_vba_content(content)
             return not code.strip()
         except Exception:
@@ -1955,14 +2518,23 @@ class OfficeVBAHandler(ABC):
             # Find all VBA files, recursively if Rubberduck folders are enabled
             vba_files = []
             for ext in [".cls", ".bas", ".frm"]:
-                if self.use_rubberduck_folders:
-                    vba_files.extend(self.vba_dir.rglob(f"*{ext}"))
-                else:
-                    vba_files.extend(self.vba_dir.glob(f"*{ext}"))
+                vba_files.extend(self._find_vba_files(f"*{ext}"))
 
             if not vba_files:
                 logger.info("No VBA files found to import.")
                 return
+
+            # Apply --include / --exclude patterns (relative to the VBA directory)
+            if self.module_filter.active:
+                total = len(vba_files)
+                vba_files = [f for f in vba_files if self.module_filter.allows_file(f, self.vba_dir)]
+                logger.info(
+                    f"Module filter ({self.module_filter.describe()}): "
+                    f"{len(vba_files)} of {total} VBA files selected for import"
+                )
+                if not vba_files:
+                    logger.warning("No VBA files matched the module filter. Nothing to import.")
+                    return
 
             logger.info(f"\nFound {len(vba_files)} VBA files to import:")
             for vba_file in vba_files:
@@ -1970,18 +2542,30 @@ class OfficeVBAHandler(ABC):
                 logger.info(f"  - {relative_path}")
 
             # Import components
+            failed = []
+            skipped = 0
             for vba_file in vba_files:
                 try:
                     if self.skip_empty and self._is_empty_vba_file(vba_file):
                         logger.info(f"Skipping empty VBA file: {vba_file.name}")
+                        skipped += 1
                         continue
                     self.import_component(vba_file, components)
                 except Exception as e:
                     logger.error(f"Failed to import {vba_file.name}: {str(e)}")
+                    failed.append(vba_file.name)
                     continue
 
-            # Save if we successfully imported files
+            # Save what was imported, even if some files failed
             self.save_document()
+
+            imported = len(vba_files) - len(failed) - skipped
+            summary = f"Imported {imported} of {len(vba_files)} VBA files"
+            if skipped:
+                summary += f" ({skipped} empty file(s) skipped)"
+            if failed:
+                raise VBAError(f"{summary}; {len(failed)} failed: {', '.join(failed)}")
+            logger.info(summary)
 
         except Exception as e:
             if check_rpc_error(e):
@@ -2045,41 +2629,75 @@ class OfficeVBAHandler(ABC):
             overwrite: Whether to overwrite existing files.
 
         Returns:
-            Dictionary mapping component names to encoding metadata.
+            Dictionary mapping component names to encoding metadata. Components that
+            could not be exported are collected in ``self._failed_exports``.
         """
         encoding_data: Dict[str, Any] = {}
+        self._failed_exports = []
+        filtered_out = 0
+        considered = 0
         for component in components:
             try:
                 info = self.component_handler.get_component_info(component)
                 base_name = info["name"]
+                considered += 1
+
+                if not self._component_passes_filter(component, info):
+                    logger.debug(f"Skipping filtered-out module: {base_name}")
+                    filtered_out += 1
+                    continue
 
                 if self.skip_empty and info["code_lines"] == 0:
                     logger.info(f"Skipping empty module: {base_name}")
                     continue
 
-                final_file = resolve_path(f"{base_name}{info['extension']}", self.vba_dir)
-                header_file = resolve_path(f"{base_name}.header", self.vba_dir) if self.save_headers else None
-
-                should_export = overwrite
-                if not overwrite:
-                    if self.in_file_headers:
-                        should_export = not final_file.exists()
-                    else:
-                        files_to_check = [final_file]
-                        if header_file:
-                            files_to_check.append(header_file)
-                        should_export = any(not f.exists() for f in files_to_check)
-
-                if should_export:
-                    self.export_component(component, self.vba_dir)
-                    encoding_data[info["name"]] = {"encoding": self.encoding, "type": info["type_name"]}
+                if overwrite or not self._component_files_exist(base_name, info["extension"]):
+                    used_encoding = self.export_component(component, self.vba_dir)
+                    if not isinstance(used_encoding, str):
+                        used_encoding = self.encoding or self.office_encoding
+                    encoding_data[info["name"]] = {"encoding": used_encoding, "type": info["type_name"]}
                 else:
-                    logger.debug(f"Skipping existing file: {final_file}")
+                    logger.debug(f"Skipping existing file: {base_name}{info['extension']}")
 
             except Exception as e:
                 logger.error(f"Failed to export component {component.Name}: {str(e)}")
+                self._failed_exports.append(str(component.Name))
                 continue
+
+        if self.module_filter.active:
+            selected = considered - filtered_out
+            logger.info(
+                f"Module filter ({self.module_filter.describe()}): "
+                f"{selected} of {considered} VBA components selected for export"
+            )
+            if considered and not selected:
+                logger.warning("No VBA components matched the module filter. Nothing was exported.")
         return encoding_data
+
+    def _component_passes_filter(self, component: Any, info: Dict[str, Any]) -> bool:
+        """Apply --include / --exclude to an in-document component.
+
+        The RubberduckVBA folder is only read (one extra COM call) when a
+        pattern actually contains a path separator.
+        """
+        if not self.module_filter.active:
+            return True
+        folder = ""
+        if self.use_rubberduck_folders and self.module_filter.needs_folder:
+            folder = self._get_component_folder(component)
+        return self.module_filter.allows_component(info["name"], info["extension"], folder)
+
+    def _get_component_folder(self, component: Any) -> str:
+        """Return the RubberduckVBA @Folder path of a component ("" if none)."""
+        try:
+            code_module = component.CodeModule
+            count = int(code_module.CountOfLines)
+            code = str(code_module.Lines(1, count)) if count else ""
+            folder, _ = self.component_handler.get_rubberduck_folder(code)
+            return folder.replace(os.sep, "/")
+        except Exception as e:
+            logger.debug(f"Could not determine folder for {getattr(component, 'Name', '?')}: {e}")
+            return ""
 
     def export_vba(
         self, save_metadata: bool = False, overwrite: bool = True, interactive: bool = True, keep_open: bool = False
@@ -2094,8 +2712,12 @@ class OfficeVBAHandler(ABC):
 
         Raises:
             VBAExportWarning: When user confirmation is needed (only if interactive=True)
+            VBAError: When the export fails, or when some components could not be exported
+                (the others are written first, and the document is closed as usual)
         """
         logger.debug("Starting export_vba operation")
+        self._failed_exports = []
+        exported = 0
         try:
             # Ensure document is open
             if not self.is_document_open():
@@ -2119,12 +2741,13 @@ class OfficeVBAHandler(ABC):
 
             # Export all components and track metadata
             encoding_data = self._export_components(components, overwrite)
+            exported = len(encoding_data)
 
             self._check_form_safety(self.vba_dir)  # Check for forms before proceeding
 
             # Check if we have any UserForms (in exported data or existing files)
             has_forms = any(info.get("type") == "UserForm" for info in encoding_data.values()) or bool(
-                list(self.vba_dir.glob("*.frm"))
+                self._find_vba_files("*.frm")
             )
 
             # Warn about .frx files if forms were exported
@@ -2160,6 +2783,13 @@ class OfficeVBAHandler(ABC):
             logger.error(f"{error_msg}: {str(e)}")
             raise VBAError(error_msg) from e
 
+        if failed := list(self._failed_exports):
+            raise VBAError(
+                f"{len(failed)} of {exported + len(failed)} VBA components could not be exported: "
+                f"{', '.join(failed)}. The others were written. Fix the cause and export again, "
+                f"or leave these modules out with --exclude."
+            )
+
 
 class WordVBAHandler(OfficeVBAHandler):
     """Microsoft Word specific implementation of VBA operations.
@@ -2191,24 +2821,6 @@ class WordVBAHandler(OfficeVBAHandler):
     def _open_document_impl(self) -> Any:
         """Implementation-specific document opening logic."""
         return self.app.Documents.Open(str(self.doc_path))
-
-    def _update_document_module(self, name: str, code: str, components: Any) -> None:
-        """Update an existing document module for Word."""
-        try:
-            doc_component = components(name)
-
-            # Clear existing code
-            if doc_component.CodeModule.CountOfLines > 0:
-                doc_component.CodeModule.DeleteLines(1, doc_component.CodeModule.CountOfLines)
-
-            # Add new code (filter hidden member attributes - Issue #16)
-            if code.strip():
-                doc_component.CodeModule.AddFromString(_filter_attributes(code))
-
-            logger.info(f"Updated document module: {name}")
-
-        except Exception as e:
-            raise VBAError(f"Failed to update document module {name}") from e
 
 
 class ExcelVBAHandler(OfficeVBAHandler):
@@ -2242,25 +2854,6 @@ class ExcelVBAHandler(OfficeVBAHandler):
         """Implementation-specific document opening logic."""
         return self.app.Workbooks.Open(str(self.doc_path))
 
-    def _update_document_module(self, name: str, code: str, components: Any) -> None:
-        """Update an existing document module for Excel."""
-        try:
-            # Handle ThisWorkbook and Sheet modules
-            doc_component = components(name)
-
-            # Clear existing code
-            if doc_component.CodeModule.CountOfLines > 0:
-                doc_component.CodeModule.DeleteLines(1, doc_component.CodeModule.CountOfLines)
-
-            # Add new code (filter hidden member attributes - Issue #16)
-            if code.strip():
-                doc_component.CodeModule.AddFromString(_filter_attributes(code))
-
-            logger.info(f"Updated document module: {name}")
-
-        except Exception as e:
-            raise VBAError(f"Failed to update document module {name}") from e
-
 
 class AccessVBAHandler(OfficeVBAHandler):
     """Microsoft Access specific implementation of VBA operations.
@@ -2286,6 +2879,8 @@ class AccessVBAHandler(OfficeVBAHandler):
         open_folder: bool = False,
         in_file_headers: bool = False,
         skip_empty: bool = False,
+        include: Optional[Sequence[str]] = None,
+        exclude: Optional[Sequence[str]] = None,
     ):
         """Initialize the Access VBA handler.
 
@@ -2311,18 +2906,22 @@ class AccessVBAHandler(OfficeVBAHandler):
                 open_folder=open_folder,
                 in_file_headers=in_file_headers,
                 skip_empty=skip_empty,
+                include=include,
+                exclude=exclude,
             )
 
             # Handle Access-specific initialization
             try:
                 # Try to get running instance first
-                app = win32com.client.GetObject("Access.Application")
+                app = win32com.client.GetActiveObject("Access.Application")
                 try:
                     current_db = app.CurrentDb()
                     if current_db and str(self.doc_path) == current_db.Name:
                         logger.debug("Using already open database")
                         self.app = app
                         self.doc = current_db
+                        self._app_was_running = True
+                        self._document_was_open = True
                         return
                 except Exception:
                     pass
@@ -2398,35 +2997,24 @@ class AccessVBAHandler(OfficeVBAHandler):
         """
         return ""
 
-    def _update_document_module(self, name: str, code: str, components: Any) -> None:
-        """Update module code in Access.
+    def _after_full_import(self, name: str) -> None:
+        """Save the freshly imported module as an Access object (acModule = 5).
 
-        Access doesn't have document modules like Word/Excel, but we still need this
-        method for the interface. For Access, we'll use it to update any module's content.
-
-        Args:
-            name: Name of the module
-            code: New code to insert
-            components: VBA components collection
-
-        Raises:
-            VBAError: If module update fails
+        Without this, Access treats the module as a new, unsaved object and asks for
+        a name on the next save (issue #122).
         """
         try:
-            component = components(name)
-
-            # Clear existing code
-            if component.CodeModule.CountOfLines > 0:
-                component.CodeModule.DeleteLines(1, component.CodeModule.CountOfLines)
-
-            # Add new code if not empty (filter hidden member attributes - Issue #16)
-            if code.strip():
-                component.CodeModule.AddFromString(_filter_attributes(code))
-
-            logger.info(f"Updated module content: {name}")
-
+            self.app.DoCmd.Save(5, name)
+            logger.debug(f"Saved re-imported module in Access: {name}")
         except Exception as e:
-            raise VBAError(f"Failed to update module {name}") from e
+            logger.debug(f"Could not save re-imported module {name} in Access: {e}")
+
+    def _missing_document_module_message(self, name: str) -> str:
+        return (
+            f"Access has no module named {name}. The code of a form or report cannot be created by "
+            f"import: create the form or report in Access and set its 'Has Module' property, then "
+            f"import again. An ordinary module needs a name that does not start with Form_ or Report_."
+        )
 
     def save_document(self) -> None:
         """Handle saving in Access.
@@ -2540,24 +3128,3 @@ class PowerPointVBAHandler(OfficeVBAHandler):
                 if check_rpc_error(e):
                     raise RPCError(self.app_name) from e
                 raise VBAError("Failed to save presentation") from e
-
-    def _update_document_module(self, name: str, code: str, components: Any) -> None:
-        """Update module code.
-
-        Since PowerPoint has no document module, this acts like a regular module update.
-        """
-        try:
-            component = components(name)
-
-            # Clear existing code
-            if component.CodeModule.CountOfLines > 0:
-                component.CodeModule.DeleteLines(1, component.CodeModule.CountOfLines)
-
-            # Add new code (filter hidden member attributes - Issue #16)
-            if code.strip():
-                component.CodeModule.AddFromString(_filter_attributes(code))
-
-            logger.info(f"Updated module: {name}")
-
-        except Exception as e:
-            raise VBAError(f"Failed to update module {name}") from e

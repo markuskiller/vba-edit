@@ -4,21 +4,13 @@ import argparse
 import logging
 import os
 import re
+import tomllib
 from pathlib import Path
 from typing import Any, Dict, Optional
 
 from vba_edit.console import error, info, warning
 from vba_edit.exceptions import VBAExportWarning
 from vba_edit.utils import confirm_action, get_windows_ansi_codepage
-
-# Prefer stdlib tomllib (Py 3.11+), fallback to tomli for older envs
-try:
-    import tomllib as toml_lib  # Python 3.11+ includes tomllib in stdlib
-except ImportError:
-    try:
-        import tomli as toml_lib  # tomli is the recommended TOML parser for Python <3.11 # type: ignore[import-not-found]
-    except ImportError:
-        import toml as toml_lib  # Fall back to toml package if tomli isn't available # type: ignore[import-not-found]
 
 logger = logging.getLogger(__name__)
 
@@ -141,9 +133,12 @@ CONFIG_KEY_OPEN_FOLDER = "open_folder"
 CONFIG_KEY_FORCE_OVERWRITE = "force_overwrite"
 CONFIG_KEY_KEEP_OPEN = "keep_open"
 CONFIG_KEY_SKIP_EMPTY = "skip_empty"
+CONFIG_KEY_INCLUDE = "include"
+CONFIG_KEY_EXCLUDE = "exclude"
 CONFIG_KEY_NO_COLOR = "no_color"
 CONFIG_KEY_XLWINGS = "xlwings"
 CONFIG_KEY_WITH_REFERENCES = "with_references"
+CONFIG_KEY_BIDIRECTIONAL = "bidirectional"
 
 # TOML configuration keys (references section)
 CONFIG_KEY_REFS_FILE = "refs_file"
@@ -160,6 +155,8 @@ PLACEHOLDER_FILE_VBAPROJECT = "{file.vbaproject}"
 
 # Valid placeholders by config key (exported for other modules)
 CONFIG_KEY_PLACEHOLDERS: Dict[str, tuple[str, ...]] = {
+    # The {file.*} placeholders are derived from this value, so only {config.path} can be used in it.
+    CONFIG_KEY_FILE: (PLACEHOLDER_CONFIG_PATH,),
     CONFIG_KEY_VBA_DIRECTORY: (
         PLACEHOLDER_FILE_NAME,
         PLACEHOLDER_FILE_FULLNAME,
@@ -262,19 +259,15 @@ def get_placeholder_values(config_file_path: Optional[str] = None, file_path: Op
         PLACEHOLDER_FILE_VBAPROJECT: "",  # Resolved later
     }
 
-    # Get config file directory for relative path resolution
     if config_file_path:
         config_dir = Path(config_file_path).parent
         placeholders[PLACEHOLDER_CONFIG_PATH] = str(config_dir)
 
     # Extract file information if file path is available
     if file_path and "{" not in file_path:
+        # A relative path is used as given. The document is opened relative to the current
+        # directory, so {file.path} has to name that same place.
         resolved_file_path = Path(file_path)
-
-        # If relative path and we have config directory, resolve relative to config
-        if not resolved_file_path.is_absolute() and config_file_path:
-            config_dir = Path(config_file_path).parent
-            resolved_file_path = config_dir / file_path
 
         file_name = resolved_file_path.stem  # filename without extension
         file_fullname = resolved_file_path.name  # filename with extension
@@ -299,9 +292,12 @@ def resolve_all_placeholders(args: argparse.Namespace, config_file_path: Optiona
     """
     args_dict = vars(args).copy()
 
-    # Get file path from args for placeholder resolution
-    file_path = args_dict.get("file")
-    # Get placeholder values
+    # The document path comes first: it may contain {config.path}, and the {file.*}
+    # placeholders are derived from it.
+    file_path = args_dict.get(CONFIG_KEY_FILE)
+    if isinstance(file_path, str):
+        file_path = resolve_placeholders_in_value(file_path, get_placeholder_values(config_file_path))
+        args_dict[CONFIG_KEY_FILE] = file_path
 
     placeholders = get_placeholder_values(config_file_path, file_path)
 
@@ -372,7 +368,7 @@ def load_config_file(config_path: str) -> Dict[str, Any]:
     text = Path(config_path).read_text(encoding="utf-8")
     try:
         # Use loads() so we can re-use the same text for better diagnostics
-        return toml_lib.loads(text)
+        return tomllib.loads(text)
     except Exception as e:
         # Raise a clear message explaining how to write Windows paths in TOML
         raise ValueError(_enhance_toml_error_message(config_path, text, e)) from e
@@ -614,6 +610,35 @@ def add_exporting_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def add_bidirectional_arguments(parser: argparse.ArgumentParser) -> None:
+    """Options confined to edit; resolution is an explicit per-component choice."""
+    group = parser.add_argument_group("Bidirectional Editing (experimental)")
+    group.add_argument(
+        "--bidirectional",
+        dest=CONFIG_KEY_BIDIRECTIONAL,
+        action="store_true",
+        help="Sync saved files and live VBE code both ways; pause conflicts and deletions",
+    )
+    group.add_argument(
+        "--sync-resolve",
+        choices=("office", "files"),
+        help="Choose authority for a reviewed component at startup (requires --sync-component)",
+    )
+    group.add_argument("--sync-component", help="Exact component name to resolve with --sync-resolve")
+
+
+def validate_bidirectional_options(args: argparse.Namespace) -> None:
+    enabled = getattr(args, "bidirectional", False)
+    resolution = getattr(args, "sync_resolve", None)
+    component = getattr(args, "sync_component", None)
+    if bool(resolution) != bool(component) or ((resolution or component) and not enabled):
+        raise ValueError("--sync-resolve and --sync-component must be used together with --bidirectional")
+    if enabled:
+        for option in ("xlwings", "with_references", "detect_encoding"):
+            if getattr(args, option, False):
+                raise ValueError(f"--bidirectional does not support --{option.replace('_', '-')}")
+
+
 def add_importing_arguments(parser: argparse.ArgumentParser) -> None:
     """Add import-specific arguments to a parser.
 
@@ -632,6 +657,54 @@ def add_importing_arguments(parser: argparse.ArgumentParser) -> None:
         dest=CONFIG_KEY_WITH_REFERENCES,
         action="store_true",
         help="Also import VBA references from a TOML file",
+    )
+
+
+class PatternListAction(argparse.Action):
+    """``nargs="+"`` list option that can be repeated.
+
+    Unlike ``action="extend"``, the first occurrence on the command line
+    *replaces* any default that came from a TOML config file (CLI wins, as for
+    every other option); later occurrences extend the CLI list.
+    """
+
+    def __call__(self, parser, namespace, values, option_string=None):  # type: ignore[override]
+        marker = f"_{self.dest}_from_cli"
+        current = list(getattr(namespace, self.dest, None) or []) if getattr(namespace, marker, False) else []
+        current.extend(values)
+        setattr(namespace, self.dest, current)
+        setattr(namespace, marker, True)
+
+
+def add_filter_arguments(parser: argparse.ArgumentParser) -> None:
+    """Add module include/exclude filter arguments to a parser.
+
+    Available on edit, export and import. Patterns are shell-style globs matched
+    case-insensitively against the module name (``Module1``), the file name
+    (``Module1.bas``) and the path relative to --vba-directory
+    (``Utils/Module1.bas`` with --rubberduck-folders). See GitHub issue #77.
+
+    Args:
+        parser: The argument parser to add arguments to
+    """
+    filter_group = parser.add_argument_group("Module Filter Options")
+    filter_group.add_argument(
+        "--include",
+        dest=CONFIG_KEY_INCLUDE,
+        nargs="+",
+        action=PatternListAction,
+        metavar="PATTERN",
+        default=None,
+        help="Only process modules matching these names or glob patterns, e.g. Module1 'Helpers_*.cls' 'Utils/*'",
+    )
+    filter_group.add_argument(
+        "--exclude",
+        dest=CONFIG_KEY_EXCLUDE,
+        nargs="+",
+        action=PatternListAction,
+        metavar="PATTERN",
+        default=None,
+        help="Skip modules matching these names or glob patterns, e.g. 'Vendor_*' LockedForm.frm (applied after --include)",
     )
 
 
@@ -907,9 +980,17 @@ def get_command_usage(command: str, office_app: str) -> str:
     after_export_options = """
     [--keep-open]"""
 
+    import_and_export_options = """
+    [--skip-empty]"""
+
+    references_option = """
+    [--with-references]"""
+
     vba_handling_options = """
     [--encoding ENCODING | -e ENCODING | --detect-encoding | -d]
-    [--rubberduck-folders]"""
+    [--rubberduck-folders]
+    [--include PATTERN [PATTERN ...]]
+    [--exclude PATTERN [PATTERN ...]]"""
 
     config_options = """
     [--conf FILE | --config FILE]"""
@@ -932,9 +1013,14 @@ def get_command_usage(command: str, office_app: str) -> str:
 
             if command in {"edit", "export"}:
                 command_usage = f"{command_usage}{edit_and_export_options}"
+            if command == "edit":
+                command_usage += "\n    [--bidirectional]\n    [--sync-resolve {office,files} --sync-component NAME]"
 
             if command == "export":
                 command_usage = f"{command_usage}{after_export_options}"
+            if command in {"import", "export"}:
+                command_usage = f"{command_usage}{import_and_export_options}"
+            command_usage = f"{command_usage}{references_option}"
 
             command_usage = f"{command_usage}{vba_handling_options}"
             if office_app == "excel":
@@ -1006,7 +1092,7 @@ Examples:
 Use '{entry_point_name} <command> --help' for more information on a specific command.
     
 IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {app_name}.
-           Early release - backup important files before use!"""
+           Beta software: back up important files before use."""
 
 
 def add_references_file_arguments(parser: argparse.ArgumentParser) -> None:

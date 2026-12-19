@@ -14,7 +14,7 @@ This project is a command-line application that allows users to export, import, 
 **Supported Applications:**
 - ✅ Microsoft Excel (VBA: modules, classes, forms)
 - ✅ Microsoft Word (VBA: modules, classes, forms)
-- ✅ Microsoft Access (VBA: modules, classes only - NO forms)
+- ✅ Microsoft Access (modules, classes and VBA code behind existing forms and reports)
 - ✅ Microsoft PowerPoint (VBA: modules, classes, forms)
 
 **Core Functionality:**
@@ -204,14 +204,12 @@ When updating CHANGELOG.md:
 
 ## Documentation Strategy
 
-### Current Approach (Alpha/Beta Stage)
-- **Minimal public documentation**: Focus on README and excellent CLI help messages
+### Current Approach
+- **Public handbook** on [Read the Docs](https://vba-edit.readthedocs.io/) for 0.5.1 and later. Keep English and Swiss Standard German pages in sync, including interactive examples.
 - **Keep development docs private**: Testing guides, build processes, and internal documentation remain in local/gitignored `docs/` folder
-- **Resource-conscious**: Limited documentation resources during alpha/beta development
-- **Quality over quantity**: Better to have great README and help than mediocre comprehensive docs
 
 ### Public Documentation (What to Include)
-- ✅ **README.md**: Primary user-facing documentation
+- ✅ **README.md**: Quick start and links to the handbook
 - ✅ **CLI help messages**: Well-organized, grouped options with examples
 - ✅ **CHANGELOG.md**: User-focused release notes
 - ✅ **SECURITY.md**: Security policy and vulnerability reporting
@@ -225,15 +223,10 @@ When updating CHANGELOG.md:
 - 🔒 **Architecture notes**: Internal design decisions
 - 🔒 **Experimental features**: Ideas and prototypes
 
-**Rationale**: Small team with limited resources should focus on end-user experience rather than comprehensive documentation. Internal docs help the team but don't need to be public during alpha/beta.
-
 ### Future Plans (Post-1.0)
-- 📚 **ReadTheDocs**: Full documentation site when project matures
 - 📚 **API documentation**: If/when programmatic usage becomes common
 - 📚 **Contributing guide**: When ready for external contributors
 - 📚 **Tutorials**: Once core features are stable
-
-**Decision**: Wait until project is mature enough to warrant comprehensive public documentation.
 
 ---
 
@@ -285,6 +278,8 @@ When updating CHANGELOG.md:
 
 ### Release Process
 - Pre-releases go through `dev` branch
+- Keep one rolling pre-release active. Remove superseded GitHub pre-release listings before publishing the next one. Keep their Git tags. Verify that only the current pre-release is public and the latest stable release is unchanged.
+- Keep all alpha, beta and RC changes together under [Unreleased]. Update the current pre-release link and date in place. Give this section its final version heading when the stable release ships.
 - Stable releases merge `dev` → `main`
 - Always update `pyproject.toml` version before release
 - Update CHANGELOG.md with release date
@@ -338,10 +333,9 @@ This applies to both `gh release create` and `gh release edit`.
 - Dependabot monitors weekly for security updates
 
 ### Python Support
-- Support Python 3.9 - 3.13
+- Support Python 3.11 - 3.15 (3.10 reached end of life in October 2026)
 - Test against all supported versions in CI
-- Don't use features from Python > 3.9 without compatibility checks
-- **Python 3.14**: Not yet supported - waiting for `watchfiles` to release pre-built wheels for cp314
+- Don't use features from Python > 3.11 without compatibility checks
 
 ---
 
@@ -361,14 +355,13 @@ This applies to both `gh release create` and `gh release edit`.
 ### Supported Applications (Current)
 - **Excel**: Full support (VBA modules, classes, forms)
 - **Word**: Full support (VBA modules, classes, forms)
-- **Access**: Basic support (modules and classes only, **NO forms** - Access forms handled differently)
+- **Access**: In 0.6.0, `import` and `edit` update the code behind existing forms and reports with a module. Layouts and bidirectional sync of this code are unsupported.
 - **PowerPoint**: Full support (VBA modules, classes, forms)
 
 ### Edit Mode Sync Behavior
 - **Initial export**: All VBA code exported to files when `edit` command starts
-- **One-way sync**: External editor → Office VBA (on save [CTRL+S])
-- **NO bi-directional sync**: Changes made in Office VBA editor while edit mode is active are NOT synced back to external files
-- **Future consideration**: Bi-directional sync may be added (e.g., via keyboard shortcut in terminal while edit mode active)
+- **Default behavior**: Saving a source file updates Office. VBA editor changes stay in Office.
+- **Experimental two-way sync**: With `edit --bidirectional`, standard modules and supported document modules also sync from Office to files. Conflicting changes pause the affected module. Classes, UserForms, Access form and report code, and references are excluded.
 
 ### VBA Trust Requirement
 - All operations require "Trust access to VBA project object model" enabled

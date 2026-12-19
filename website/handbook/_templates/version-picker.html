@@ -1,0 +1,27 @@
+{% set current = picker_editions | selectattr('id', 'equalto', picker_current) | first %}
+{% set stable = current.note | lower == 'stable' %}
+<details class="vba-picker" data-edition="{{ current.id | e }}">
+  <summary aria-label="Choose a documentation version ({{ current.label | e }}, {{ current.note | e }})">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
+      <path d="M12 5Q7 2 2 4v16q5-2 10 1 5-3 10-1V4q-5-2-10 1v16"/>
+      <path d="M5 8q2.5-.5 4.5.5M5 11q2.5-.5 4.5.5M19 8q-2.5-.5-4.5.5M19 11q-2.5-.5-4.5.5"/>
+    </svg>
+    <svg class="vba-branch" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true">
+      <circle cx="6" cy="5" r="2.8"/><circle cx="6" cy="19" r="2.8"/><circle cx="18" cy="5" r="2.8"/>
+      <path d="M6 8v8m12-8c0 6-12 2-12 8"/>
+    </svg>
+    <span class="vba-version{% if stable %} is-stable{% endif %}">{{ 'stable' if stable else current.label | e }}</span>
+  </summary>
+  <nav aria-label="Documentation versions">
+    <div class="vba-picker-title">Documentation version</div>
+    {% for edition in picker_editions %}
+      {% set target = pagename if pagename in edition.pages else 'index' %}
+      <a href="{{ edition.base | e }}{{ target | e }}.html"
+         {% if edition.id == picker_current %}aria-current="true"{% else %}
+         data-page="{{ target | e }}" data-pages="{{ edition.pages | tojson | forceescape }}"{% endif %}>
+        <strong>{{ edition.label | e }}</strong>
+        <span>{{ edition.note | e }}</span>
+      </a>
+    {% endfor %}
+  </nav>
+</details>

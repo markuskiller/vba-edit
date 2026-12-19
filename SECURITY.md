@@ -2,13 +2,13 @@
 
 ## Supported Versions
 
-We take security seriously. The following versions of vba-edit currently receive security updates:
+The [latest stable release on PyPI](https://pypi.org/project/vba-edit/) determines which minor version receives security updates. A release candidate on TestPyPI does not end support for the current stable version.
 
-| Version | Supported          | Status | End of Support |
-| ------- | ------------------ | ------ | -------------- |
-| 0.4.x   | :white_check_mark: | Active development | Current |
-| 0.3.x   | :warning:          | Critical fixes only | When 0.5.0 releases |
-| < 0.3   | :x:                | No longer supported | - |
+| Version | Security support |
+| ------- | ---------------- |
+| 0.6.x   | Starts when 0.6.0 is published on PyPI |
+| 0.5.x   | Continues until 0.6.0 is published on PyPI |
+| < 0.5   | No longer supported |
 
 **Note**: As an alpha/beta project (0.x versions), we focus security support on the latest minor version. When 1.0 is released, we'll establish a longer-term support policy.
 

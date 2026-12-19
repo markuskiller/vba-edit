@@ -10,7 +10,11 @@
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![License](https://img.shields.io/badge/License-BSD_3--Clause-blue.svg)](https://opensource.org/licenses/BSD-3-Clause)
 
+[English handbook](https://vba-edit.readthedocs.io/en/v0.6.0/) · [Deutsches Handbuch](https://vba-edit.readthedocs.io/de/v0.6.0/)
+
 ## Installation
+
+vba-edit 0.6.0 requires Windows and desktop Office. For the Python package or uvx, use Python 3.11 or later. Back up your documents before editing.
 
 ### RECOMMENDED: Via [``uvx``](https://docs.astral.sh/uv/guides/tools/) (No Install Required)
 ```bash
@@ -20,7 +24,8 @@ uvx powerpoint-vba edit -f myfile.pptm
 uvx access-vba edit -f myfile.accdb
 ```
 
-> **Note:** The ``uvx`` command runs the tool without installing it permanently — same as: ``uv tool run excel-vba``
+> **Note:** The ``uvx`` command runs the tool without installing it permanently — same as: ``uv tool run excel-vba``.
+> It downloads the latest release on first use and reuses that copy afterwards; run ``uvx excel-vba@latest --version`` to fetch a newer release.
 
 ### Python Package
 ```bash
@@ -102,6 +107,8 @@ Enable VBA access in Office:
 ✅ **Trust access to the VBA project object model**
 
 > 💡 Can't find it? Run `uvx excel-vba check` (or `excel-vba check` if installed) to verify settings
+>
+> ⚠️ Up to 0.6.0a4 (0.5.1 included), `check` creates a scratch file named `test.xlsm` / `test.docm` / `test.pptm` / `test.accdb` in the current directory, replaces or deletes a file of that name, and closes the application. Run it from an empty folder with the application closed. Later versions use a temporary folder.
 
 ### VS Code Settings (Recommended)
 
@@ -132,6 +139,47 @@ uvx excel-vba edit                # Start with active workbook — no install re
 excel-vba edit                    # If already installed
 ```
 
+### Experimental bidirectional editing
+
+```powershell
+excel-vba edit -f report.xlsm --bidirectional --in-file-headers
+```
+
+Also available in `word-vba`, `powerpoint-vba`, and `access-vba`. Saved source edits
+reach Office; VBE code edits return to source as soon as the Office application
+loses focus (for example when you switch to your editor), otherwise once they have
+settled for two scans, about five seconds with an idle host. One-way `edit` remains
+the default.
+
+This mode supports standard modules and Excel workbook/worksheet and Word
+ThisDocument code. Classes, UserForms, Access form/report code, references, and
+Office attribute-only changes are excluded. Imports containing procedure/member
+attributes are paused to prevent the current import path from stripping them.
+Header changes, moves, renames, and deletions require review.
+Access imports explicitly save the named module; save new modules in Access before
+using them in this mode. Automatic creation of new Access modules is excluded.
+
+Existing divergent files and Office changes since the last session pause at
+startup, including reopening a document that was closed without saving. Review
+the preserved snapshots under `<vba-directory>/.vba-edit/conflicts/`, then choose
+authority for one component explicitly:
+
+```powershell
+excel-vba edit -f report.xlsm --bidirectional --in-file-headers --sync-resolve office --sync-component Module1
+# Use --sync-resolve files to choose reviewed source instead.
+```
+
+Use the same encoding, header, and folder settings on restart. Keep `.vba-edit/`
+out of Git; its local baselines and recovery snapshots must be retained for safe
+restart. `--force-overwrite` does not resolve synchronization conflicts. This mode
+rejects `--xlwings`, `--with-references`, and `--detect-encoding`.
+
+Source exports can contain unsaved VBE changes. Each non-Access source import saves
+the Office document, including unrelated document edits. Unsaved external editor
+buffers are invisible to the CLI; alternate editing ownership per component.
+Office remains open on Ctrl+C; unresolved work produces a nonzero exit status.
+Host compatibility is experimental and requires real Office validation.
+
 ### Create a Config File
 ```bash
 uvx excel-vba config-gen          # Open the config generator GUI
@@ -155,6 +203,14 @@ git add . && git commit -m "Updated reports module"
 ```bash
 excel-vba edit --rubberduck-folders --in-file-headers
 ``` 
+
+### Pick Which Modules Are Synced (`--include` / `--exclude`)
+```bash
+excel-vba import --include "mod_10*.bas" helper.cls     # Re-import only the files you changed
+excel-vba edit --exclude "Vendor_*" LockedForm.frm       # Leave third-party modules and forms untouched
+excel-vba export --rubberduck-folders --include "Utils/*" # Patterns may be relative to --vba-directory
+```
+Patterns are case-insensitive globs matched against the module name, the file name, and the path relative to `--vba-directory`. `--exclude` is applied after `--include`. In `edit` mode the filter applies to the initial export and to every file change, including deletions.
 
 ## Quick Reference
 
@@ -196,6 +252,8 @@ excel-vba edit --rubberduck-folders --in-file-headers
 | `excel-vba config-gen` | Open the config generator GUI |
 | `excel-vba export --open-folder --keep-open` | Export and open folder in explorer, keep document open for inspection |
 | `excel-vba export --force-overwrite` | Export without confirmation prompts |
+| `excel-vba import --include "mod_10*.bas" helper.cls` | Import only the modules matching the given names or glob patterns |
+| `excel-vba edit --exclude "Vendor_*" LockedForm.frm` | Live-edit everything except third-party modules and a locked form |
 | `excel-vba check` | Verify status of *Trust access* to the VBA project object model |
 | `excel-vba references list` | List all VBA library references in the active workbook |
 | `excel-vba references list --no-default` | List only installed and custom references |
@@ -300,6 +358,7 @@ minor = 0
 | "Trust access" error | Run `uvx excel-vba check` (or `excel-vba check`) for diagnostics |
 | Changes not syncing | Save the file in your editor |
 | Forms not working | Add `--in-file-headers` flag |
+| "cannot open a second one with the same name" | Excel only opens one workbook per file name. Close the other workbook with that name |
 
 
 ## Safety Features
@@ -327,11 +386,13 @@ excel-vba export --vba-directory ./src --force-overwrite
 - Live sync between Office and your editor
 - Full Git/version control support
 - All Office apps: Excel, Word, Access & PowerPoint
+- Experimental bidirectional editing: VBE edits flow back to your files (`--bidirectional`)
 
 **📁 Organization** 
 - RubberduckVBA folder structure support
 - Smart file organization with `@Folder` annotations
-- TOML config files for team standards
+- TOML config files for team standards, with a GUI generator (`config-gen`)
+- Pick which modules are synced with `--include` / `--exclude`
 
 **📚 Reference Management**
 - List, export, import, validate, add, and remove VBA library references
@@ -457,12 +518,15 @@ The same file can be reused with `edit`, `import`, `export`, and `references` co
 - `open_folder` - Open export directory after export (true/false)
 - `keep_open` - Keep document open after export (true/false)
 - `skip_empty` - Skip modules with no meaningful code (true/false)
+- `include` - Only process modules matching these names/globs, e.g. `["Module1", "Helpers_*.cls", "Utils/*"]`
+- `exclude` - Skip modules matching these names/globs, e.g. `["Vendor_*", "LockedForm.frm"]` (applied after `include`)
 - `force_overwrite` - Overwrite existing files without prompting (true/false)
 - `with_references` - Include VBA references in export/import (true/false)
+- `bidirectional` - Experimental two-way code synchronization for edit (true/false)
 - `no_color` - Disable colorized terminal output (true/false)
 
 **[references] section:**
-- `refs_file` - Path to VBA references file (default: `vba-references.toml`)
+- `refs_file` - Path to the references file of `references export` / `references import` (default: `{document}_refs.toml` next to the document)
 - `no_default` - Exclude default references from listing (true/false)
 - `no_installed` - Exclude installed COM library references from listing (true/false)
 - `no_custom` - Exclude custom file-path references from listing (true/false)
@@ -476,14 +540,17 @@ The same file can be reused with `edit`, `import`, `export`, and `references` co
 
 ### Configuration Placeholders
 
-Configuration values support dynamic placeholders for flexible path management.
+Path values support dynamic placeholders for flexible path management.
 
 **Available placeholders**
-- `{config.path}` - Directory containing the config file
-- `{file.name}` - Document filename without extension
-- `{file.fullname}` - Document filename with extension
-- `{file.path}` - Directory containing the document
-- `{file.vbaproject}` - VBA project name (resolved at runtime)
+
+| Placeholder | Becomes | Can be used in |
+|-------------|---------|----------------|
+| `{config.path}` | Directory containing the config file | `file`, `vba_directory`, `logfile` |
+| `{file.name}` | Document filename without extension | `vba_directory`, `logfile` |
+| `{file.fullname}` | Document filename with extension | `vba_directory`, `logfile` |
+| `{file.path}` | Directory containing the document | `vba_directory`, `logfile` |
+| `{file.vbaproject}` | VBA project name (resolved at runtime) | `vba_directory` |
 
 **Example with placeholders:**
 
@@ -494,13 +561,14 @@ vba_directory = "{file.path}/{file.name}-vba"
 # This resolves to: C:/Projects/MyApp/MyWorkbook-vba
 ```
 
-**Relative paths example:**
+**Relative paths**
+
+A relative path is resolved from the directory the command is run in, not from the location of the config file. Start a path with `{config.path}` to tie it to the config file instead; the command then works from any directory:
 
 ```toml
 [general]
-file = "../documents/report.xlsm"
-vba_directory = "{config.path}/vba-modules"
-# vba_directory is relative to config file location
+file = "{config.path}/MyWorkbook.xlsm"
+vba_directory = "{config.path}/src/vba"
 ```
 
 ### Command-Line Override
@@ -528,9 +596,9 @@ excel-vba export --conf vba-config.toml --save-headers
 ## Links
 
 - [Homepage](https://langui.ch/current-projects/vba-edit/)
-- [Documentation](https://github.com/markuskiller/vba-edit/blob/main/README.md)
+- [Documentation](https://vba-edit.readthedocs.io/)
 - [Source Code](https://github.com/markuskiller/vba-edit)
-- [Changelog](https://github.com/markuskiller/vba-edit/blob/main/CHANGELOG.md)
+- [Changelog](https://github.com/markuskiller/vba-edit/blob/v0.6.0/CHANGELOG.md)
 - [Changelog of latest dev version](https://github.com/markuskiller/vba-edit/blob/dev/CHANGELOG.md)
 - [Video Tutorial](https://www.youtube.com/watch?v=xoO-Fx0fTpM) (xlwings walkthrough — covers basic edit/export/import concepts; vba-edit has many additional features)
 
@@ -542,4 +610,4 @@ BSD 3-Clause License
 
 **vba-edit** builds on an excellent idea first implemented for Excel in [xlwings](https://www.xlwings.org/) (BSD-3).
 
-Special thanks to **@onderhold** for many valuable contributions since v0.4.0.
+Special thanks to **@onderhold** for many valuable contributions since v0.4.0, and to **@russ-who** for the focus-loss trigger of bidirectional editing and the Access form/report fix in v0.6.0.

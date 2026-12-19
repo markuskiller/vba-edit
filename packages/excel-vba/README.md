@@ -85,4 +85,4 @@ pip install excel-vba
 
 > 💡 **Complete Option Matrix**: available **[here](https://langui.ch/current-projects/vba-edit/#OptionMatrix)**
 
-For full documentation see [github.com/markuskiller/vba-edit](https://github.com/markuskiller/vba-edit).
+[English handbook](https://vba-edit.readthedocs.io/en/v0.6.0/) · [Deutsches Handbuch](https://vba-edit.readthedocs.io/de/v0.6.0/)
