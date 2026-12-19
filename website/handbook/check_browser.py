@@ -13,7 +13,9 @@ def check_page(page, root):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("response", lambda response: errors.append(response.url) if response.status >= 400 else None)
+    page.emulate_media(color_scheme="light")
     page.goto(root)
+    assert page.locator("html.dark").count() == 1
     assert page.locator('.setup [data-run="uvx"]').get_attribute("aria-pressed") == "true"
     assert page.locator(".vba-picker").count() == 0
     for app in ("excel", "word", "powerpoint", "access"):

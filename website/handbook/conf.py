@@ -11,6 +11,7 @@ html_theme = "shibuya"
 html_title = "vba-edit Handbook"
 html_theme_options = {
     "accent_color": "green",
+    "color_mode": "dark",
     "nav_links": [
         {"title": "Quickstart", "url": "quickstart"},
         {"title": "GitHub", "url": "https://github.com/markuskiller/vba-edit", "external": True},
