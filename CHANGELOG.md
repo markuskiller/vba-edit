@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**In development** · 0.6.1a1
+
+This section covers all changes since [0.6.0](https://github.com/markuskiller/vba-edit/releases/tag/v0.6.0).
+
 ## [0.6.0] - 2026-12-19
 
 ### Added

@@ -14,7 +14,9 @@
 
 ## Installation
 
-vba-edit 0.6.0 requires Windows and desktop Office. For the Python package or uvx, use Python 3.11 or later. Back up your documents before editing.
+The commands below install or run the stable release (0.6.0). The current development version is 0.6.1a1.
+
+vba-edit requires Windows and desktop Office. For the Python package or uvx, use Python 3.11 or later. Back up your documents before editing.
 
 ### RECOMMENDED: Via [``uvx``](https://docs.astral.sh/uv/guides/tools/) (No Install Required)
 ```bash
@@ -598,8 +600,8 @@ excel-vba export --conf vba-config.toml --save-headers
 - [Homepage](https://langui.ch/current-projects/vba-edit/)
 - [Documentation](https://vba-edit.readthedocs.io/)
 - [Source Code](https://github.com/markuskiller/vba-edit)
-- [Changelog](https://github.com/markuskiller/vba-edit/blob/v0.6.0/CHANGELOG.md)
-- [Changelog of latest dev version](https://github.com/markuskiller/vba-edit/blob/dev/CHANGELOG.md)
+- [Stable changelog (0.6.0)](https://github.com/markuskiller/vba-edit/blob/v0.6.0/CHANGELOG.md)
+- [Development changelog](https://github.com/markuskiller/vba-edit/blob/dev/CHANGELOG.md)
 - [Video Tutorial](https://www.youtube.com/watch?v=xoO-Fx0fTpM) (xlwings walkthrough — covers basic edit/export/import concepts; vba-edit has many additional features)
 
 ## License
