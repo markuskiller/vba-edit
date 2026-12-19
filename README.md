@@ -46,9 +46,8 @@ Available binaries:
 - `access-vba.exe` - For Access databases (.accdb, .mdb)
 - `powerpoint-vba.exe` - For PowerPoint presentations (.pptm)
 
-🔒 **Security**: See [Security Verification Guide](SECURITY_VERIFICATION.md) for SHA256 checksums and attestation validation.
-
-> ⚠️ **Windows SmartScreen & VirusTotal Warnings**: Binaries are currently unsigned. You may see warning messages - this is expected. See [Issue #24](https://github.com/markuskiller/vba-edit/issues/24) and [Security Info](SECURITY.md) for details.
+> **Windows security**
+> The executables are unsigned. [Verify your download](SECURITY_VERIFICATION.md) before running it. If a warning persists, follow the [security policy](SECURITY.md#report-a-vulnerability).
 
 ## 30-Second Demo
 ```bash
