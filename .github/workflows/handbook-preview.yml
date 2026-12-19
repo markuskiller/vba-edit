@@ -44,11 +44,11 @@ jobs:
           python website/tools/check_site.py
           node --check website/handbook/_static/handbook.js
           node --check website/handbook/_preview/picker.js
-      - name: Check the single-version Read the Docs build
+      - name: Check English and German Read the Docs builds
         env:
           READTHEDOCS_GIT_IDENTIFIER: dev
           READTHEDOCS_VERSION: latest
-        run: python website/handbook/build_rtd.py
+        run: python website/handbook/build_rtd.py --both
       - name: Test interactive examples and search in Chromium
         run: |
           python -m pip install playwright==1.64.0

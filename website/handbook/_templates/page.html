@@ -1,7 +1,7 @@
 {% extends "!page.html" %}
 {% block content %}
   {% if release == "dev" %}
-    <div class="vba-edition dev">Development build</div>
+    <div class="vba-edition dev">{{ "Entwicklungsversion" if language == "de" else "Development build" }}</div>
   {% else %}
     <div class="vba-edition">Version {{ release | e }}</div>
   {% endif %}

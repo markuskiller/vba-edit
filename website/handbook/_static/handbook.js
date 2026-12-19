@@ -4,6 +4,54 @@
 
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+  const german = document.documentElement.lang === "de";
+  const copyLabel = german ? "Kopieren" : "Copy";
+  // Sphinx 9.2's German catalogue has empty search counts and a boolean
+  // plural expression. Its search code expects a string at index 0 or 1.
+  if (german && $("#search-results") && typeof Documentation !== "undefined") {
+    Documentation.PLURAL_EXPR = (n) => n === 1 ? 0 : 1;
+    Documentation.TRANSLATIONS["Search finished, found one page matching the search query."] = [
+      "Eine Seite gefunden.", "${resultCount} Seiten gefunden.",
+    ];
+  }
+
+  // Only the editor's annotations are translated. The terminal shows the real CLI output.
+  const notes = new Map([
+    ["In your editor: change the message in src\\Reporting.bas and press Ctrl+S",
+      "Ändere die Meldung in src\\Reporting.bas im Editor und drücke Ctrl+S."],
+    ["Add a new file src\\Forecast.bas and save it",
+      "Erstelle die Datei src\\Forecast.bas und speichere sie."],
+    ["... a morning of editing with `excel-vba edit` running ...",
+      "… ein Vormittag im Editor, während `excel-vba edit` läuft …"],
+    ["Later: the same export again, files already exist. Answer n to keep them",
+      "Beim nächsten Export sind die Dateien schon vorhanden. Antworte mit n, um sie zu behalten."],
+    ["Switch the header mode and answer y: files are rewritten, old .header files removed",
+      "Wechsle den Header-Modus und antworte mit y. Die Dateien werden neu geschrieben und alte .header-Dateien entfernt."],
+    ["Edit Reporting.bas and Helpers.bas offline, then push only those two back",
+      "Bearbeite Reporting.bas und Helpers.bas offline und importiere nur diese beiden Dateien."],
+    ["In the VBA editor: change the message in Reporting, then switch to your editor",
+      "Ändere die Meldung in Reporting im VBA-Editor und wechsle dann in deinen Editor."],
+    ["In your editor: change the number format in src\\Helpers.bas and press Ctrl+S",
+      "Ändere das Zahlenformat in src\\Helpers.bas im Editor und drücke Ctrl+S."],
+    ["Now change Reporting on BOTH sides before the next sync",
+      "Ändere Reporting vor der nächsten Synchronisierung auf BEIDEN Seiten."],
+  ]);
+
+  function updateLanguageLinks() {
+    const current = new URLSearchParams(location.search);
+    for (const link of $$(".vba-languages a")) {
+      const url = new URL(link.href);
+      for (const key of ["app", "run", "q"]) {
+        if (current.has(key)) url.searchParams.set(key, current.get(key));
+        else url.searchParams.delete(key);
+      }
+      // Explicit MyST labels are shared. Generated heading IDs vary by language.
+      const target = document.getElementById(location.hash.slice(1));
+      url.hash = target?.querySelector(":scope > span[id]") ? target.id : "";
+      link.href = url.href;
+    }
+  }
+
   function el(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -60,7 +108,7 @@
         b.setAttribute("aria-pressed", String(b.dataset.tool === tool || b.dataset.run === run));
       }
       $$("[data-app-name]").forEach((n) => { n.textContent = chosen.app; });
-      $$("[data-app-noun]").forEach((n) => { n.textContent = chosen.noun; });
+      $$("[data-app-noun]").forEach((n) => { n.textContent = german ? chosen.app + "-Datei" : chosen.noun; });
       $$("[data-doc-stem]").forEach((n) => { n.textContent = chosen.doc.replace(/\.[^.]+$/, ""); });
       $$("[data-only]").forEach((n) => { n.hidden = !n.dataset.only.split(/\s+/).includes(tool); });
       // Some browsers isolate localStorage per file when opening the preview from disk.
@@ -94,6 +142,7 @@
         url.searchParams.set("app", tool);
         url.searchParams.set("run", run);
         history.replaceState(history.state, "", url);
+        updateLanguageLinks();
       } catch { /* Some browsers block history updates on file URLs. */ }
     }));
     apply();
@@ -107,7 +156,7 @@
       const box = el("div", "vba-copyable");
       pre.parentElement.insertBefore(box, pre);
       box.appendChild(pre);
-      const button = el("button", "vba-copy", "Copy");
+      const button = el("button", "vba-copy", copyLabel);
       button.type = "button";
       button.setAttribute("aria-live", "polite");
       let reset;
@@ -119,12 +168,12 @@
         const text = clone.textContent.replace(/^PS> /gm, "").replace(/[ \t]+$/gm, "").trimEnd();
         try {
           await navigator.clipboard.writeText(text);
-          button.textContent = "Copied";
+          button.textContent = german ? "Kopiert" : "Copied";
         } catch {
-          button.textContent = "Copy failed";
+          button.textContent = german ? "Kopieren fehlgeschlagen" : "Copy failed";
         }
         clearTimeout(reset);
-        reset = setTimeout(() => { button.textContent = "Copy"; }, 1600);
+        reset = setTimeout(() => { button.textContent = copyLabel; }, 1600);
       });
       box.insertBefore(button, pre);
     }
@@ -135,7 +184,7 @@
     if (!shots.length) return;
     const dialog = el("dialog", "vba-zoom");
     const image = el("img");
-    const close = el("button", null, "Close");
+    const close = el("button", null, german ? "Schliessen" : "Close");
     close.type = "button";
     dialog.append(close, image);
     dialog.addEventListener("click", () => dialog.close());
@@ -232,8 +281,8 @@
     this.body = $(".term-body", root);
     var self = this;
     var controls = el("div", "term-ctl");
-    var replay = el("button", null, "Replay");
-    var skip = el("button", null, "Skip");
+    var replay = el("button", null, german ? "Abspielen" : "Replay");
+    var skip = el("button", null, german ? "Überspringen" : "Skip");
     replay.type = skip.type = "button";
     replay.addEventListener("click", function () { self.play(); });
     skip.addEventListener("click", function () { self.finish(); });
@@ -296,11 +345,11 @@
         });
       } else if (step.note != null) {
         add(250, function () {});
-        add(1500, function () { self.line("tn").textContent = step.note; });
+        add(1500, function () { self.line("tn").textContent = german ? notes.get(step.note) || step.note : step.note; });
       } else if (step.key != null) {
         add(600, function () { self.line().appendChild(el("span", "tk-key", "^C")); });
       } else if (step.exit != null) {
-        add(500, function () { self.line("tn exit").textContent = "exit code " + step.exit; });
+        add(500, function () { self.line("tn exit").textContent = (german ? "Exitcode " : "exit code ") + step.exit; });
       }
     });
     /* A slice that ends while the command is still running gets a bare cursor instead of a new prompt. */
@@ -353,6 +402,8 @@
   }
 
   function init() {
+    updateLanguageLinks();
+    window.addEventListener("hashchange", updateLanguageLinks);
     initSetup();
     initCopy();
     initScreenshots();

@@ -10,6 +10,25 @@
 }
 [data-theme="dark"], :root.dark { --vba-accent: #62dba3; }
 
+.vba-languages {
+  display: flex;
+  margin-inline-end: .45rem;
+  padding: 2px;
+  border: 1px solid var(--vba-line);
+  border-radius: .5rem;
+}
+.vba-languages a {
+  color: inherit;
+  font: 600 .78rem/1.5 system-ui, sans-serif;
+  padding: .3rem .48rem;
+  border-radius: .32rem;
+}
+.vba-languages a:hover { text-decoration: underline; }
+.vba-languages a[aria-current] {
+  color: var(--vba-accent);
+  background: color-mix(in srgb, var(--vba-accent) 12%, transparent);
+}
+
 .setup {
   display: flex;
   align-items: center;
@@ -217,6 +236,7 @@ dl.opts dd { margin: .25rem 0; }
 }
 .term-body .tn::before { content: "you  "; font: 700 0.66rem/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: #f2cc60; }
 .term-body .tn.exit { border-left-color: #55665d; background: #131a17; color: var(--term-dim); }
+:lang(de) .term-body .tn::before { content: "du  "; }
 .term-body .tn.exit::before { content: ""; }
 .term-body .tk-key { display: inline-block; padding: 0 0.4em; border: 1px solid #3b4f45; border-radius: 4px; color: #f3f7f5; }
 .term-foot { padding: 0.45rem 0.9rem; border-top: 1px solid var(--term-line); background: var(--term-bar); font: 0.72rem/1.4 var(--sans); color: var(--term-dim); }

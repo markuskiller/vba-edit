@@ -143,7 +143,7 @@ def prepare(edition, folder, src):
     }
 
 
-def build_edition(edition, folder, source, dest, *, local_preview=False):
+def build_edition(edition, folder, source, dest, *, local_preview=False, language="en"):
     """Build one edition, using the recordings and images from that checkout."""
     static = source / "_static"
     shutil.copytree(folder / "assets/img", static / "img")
@@ -164,6 +164,8 @@ def build_edition(edition, folder, source, dest, *, local_preview=False):
             "-d",
             str(source.parent / "doctrees" / source.name),
             *(["-t", "local_preview"] if local_preview else []),
+            "-D",
+            f"language={language}",
             "-D",
             f"release={edition}",
             "-D",
@@ -198,7 +200,7 @@ def add_pickers(site, editions):
         page.write_text(html, encoding="utf-8")
 
 
-def check(site, *, local_preview=False):
+def check(site, *, local_preview=False, version="latest"):
     """Verify the hosted edition or the full local site with cross-edition links."""
     site = site.resolve()
     roots = {site / name: folder for name, folder in SOURCES.items()} if local_preview else {site: PUBLIC}
@@ -237,6 +239,7 @@ def check(site, *, local_preview=False):
         for setup in document.select(".setup"):
             if [b["data-run"] for b in setup.select("[data-run]")] != ["uvx", "installed", "exe"]:
                 raise ValueError(f"{page}: unexpected runner order")
+        choices = document.select(".vba-languages a")
         if local_preview:
             if len(document.select(".vba-picker a[aria-current]")) != 1 or len(document.select(".vba-picker a")) != len(
                 SOURCES
@@ -246,8 +249,18 @@ def check(site, *, local_preview=False):
                 raise ValueError(f"{page}: missing picker script")
         elif document.select_one('.vba-picker, script[src*="picker.js"], link[href*="picker.css"]'):
             raise ValueError(f"{page}: Read the Docs provides its own version picker")
+        else:
+            current = [a["hreflang"] for a in choices if a.has_attr("aria-current")]
+            links = {a["hreflang"]: a["href"] for a in choices}
+            if current != [document.html["lang"]] or links != {
+                code: f"/{code}/{version}/{page.name}" for code in ("en", "de")
+            }:
+                raise ValueError(f"{page}: missing or incorrect language links")
         for tag in document.select("a[href], link[href], img[src], script[src]"):
             href = tag.get("href", tag.get("src"))
+            if tag in choices and not local_preview:
+                # Read the Docs serves the other language from its own build.
+                continue
             if re.match(r"^(?:[a-zA-Z][\w+.-]*:|//)", href):
                 continue
             path, _, fragment = href.partition("#")

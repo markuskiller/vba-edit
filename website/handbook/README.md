@@ -24,6 +24,26 @@ the vba-edit package, a deployment token or Cloudflare.
 Use the confirmed project root for general links after the first successful build. Use the tag's
 **View docs** URL for release notes. The project name and public domain are not hard-coded in the build.
 
+## English and German (Switzerland)
+
+The English project `vba-edit` and its German translation `vba-edit-de` build the same commit
+from this repository. Both use `.readthedocs.yaml`, the `dev` branch, `latest` and versioned
+URLs with translations. In the English project's **Settings → Translations**, attach the
+German project once. Choose **German** on Read the Docs so the public path is
+`/de/latest/`. The text uses Swiss Standard German. Keep the same active release tags in
+both projects so language links stay on the selected version.
+
+Read the Docs sets `READTHEDOCS_LANGUAGE` to `en` or `de`. Edit the English source and the
+matching [German MyST page](de/) together. Keep the filenames, explicit MyST targets,
+setup placeholders and recording IDs aligned. The German pages reuse the original CLI
+recordings. The browser translates the controls and the instructions between commands.
+
+To check the language switch locally, add `--both` to the build command below and set
+`READTHEDOCS_VERSION` to `latest`. Serve the resulting `html` directory and open
+<http://127.0.0.1:8766/de/latest/quickstart.html>. The browser test detects this layout
+and checks both languages and the switch between them. CI runs this check on every
+handbook change.
+
 ## What gets built
 
 [build_rtd.py](build_rtd.py) converts the checked-out source pages in `website/public/` to temporary
