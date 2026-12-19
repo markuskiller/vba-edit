@@ -1,0 +1,306 @@
+"""Build the local Sphinx handbook from the development and 0.5.1 documentation.
+
+Run from the repository root with the handbook requirements installed:
+    python website/handbook/preview.py --serve 8767
+
+No publishing or changes to the HTML sources. Generated MyST, doctrees and
+the served site live in separate directories under build/handbook/.
+"""
+
+from __future__ import annotations
+
+import argparse
+import functools
+import http.server
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import webbrowser
+from collections import Counter
+from pathlib import Path
+
+from bs4 import BeautifulSoup
+
+HERE = Path(__file__).resolve().parent
+WEBSITE = HERE.parent
+BUILD = WEBSITE.parent / "build" / "handbook"
+SITE = BUILD / "html"
+# Both sources are real editions. The working copy is ahead of the last pre-release.
+PUBLIC = WEBSITE / "public"
+SOURCES = {"dev": PUBLIC, "0.5.1": WEBSITE / "versions" / "0.5.1"}
+
+
+def raw(fragment):
+    """Keep terminal transcripts and command markup byte-for-byte after HTML parsing."""
+    return "~~~{raw} html\n" + str(fragment).strip() + "\n~~~"
+
+
+def load(folder, name):
+    return BeautifulSoup((folder / f"{name}.html").read_text(encoding="utf-8"), "html.parser")
+
+
+def prepare(edition, folder, src):
+    """Turn the original guide's navigation and sections into MyST pages and toctrees."""
+    src.mkdir(parents=True, exist_ok=True)
+    guide, quick, home = (load(folder, page) for page in ("guide", "quickstart", "index"))
+    groups = {}
+    for heading in guide.select(".toc h2"):
+        groups[heading.get_text(strip=True)] = {
+            a["href"][1:]: a.get_text(strip=True) for a in heading.find_next_sibling("ul").select("a[href]")
+        }
+    first = next(iter(groups))
+    groups[first] = {"quickstart": "Quickstart", **groups[first]}
+    sections = {s["id"]: s for s in guide.select("main > section[id]")}
+    if set(sections) != {slug for pages in groups.values() for slug in pages} - {"quickstart"}:
+        raise ValueError(f"{edition}: guide contents no longer match the chapter list")
+    owners = {tag["id"]: slug for slug, section in sections.items() for tag in section.select("[id]")}
+    for document in (guide, quick):
+        # Put uvx first in the handbook without changing the release snapshots.
+        setup_group = document.select_one(".setup")
+        installed = setup_group.select_one('[data-run="installed"]')
+        installed.insert_before(setup_group.select_one('[data-run="uvx"]'))
+
+        # All pages are siblings. Keep guide links in their own edition.
+        for a in document.select("main a[href]"):
+            path, _, anchor = a["href"].partition("#")
+            if path in ("", "guide.html") and anchor:
+                if anchor in sections:
+                    a["href"] = f"{anchor}.html"
+                else:
+                    a["href"] = f"{owners[anchor]}.html#{anchor}"
+        for img in document.select("main img[src]"):
+            img["src"] = img["src"].replace("assets/img/", "_static/img/")
+
+    anchors = {}
+    setup = raw(guide.select_one(".setup"))
+
+    def write(slug, body):
+        # Keep the original HTML heading targets available to the picker.
+        anchors[slug] = re.findall(r"^\(([\w-]+)\)=$", body, flags=re.MULTILINE)
+        (src / f"{slug}.md").write_text(body.strip() + "\n", encoding="utf-8")
+
+    def heading_md(heading, anchor=None):
+        badges = [str(b.extract()) for b in heading.select(".badge")]
+        for clock in heading.select(".time"):
+            clock.decompose()
+        title = heading.get_text(" ", strip=True)
+        target = f"({anchor})=\n" if anchor else ""
+        marks = "\n\n" + raw('<div class="vba-marks">' + " ".join(badges) + "</div>") if badges else ""
+        return f"{target}## {title}{marks}"
+
+    def content(container):
+        for el in container.find_all(recursive=False):
+            if el.name == "h3":
+                yield heading_md(el, el.get("id"))
+            elif el.name == "p" and not el.attrs and not el.find() and not any(c in el.text for c in "\\*_[]<>"):
+                yield el.get_text(strip=True)
+            else:
+                yield raw(el)
+
+    toc = []
+    for group, entries in groups.items():
+        lines = [f"{text} <{slug}>" for slug, text in entries.items()]
+        toc.append(f"~~~{{toctree}}\n:hidden:\n:maxdepth: 1\n:caption: {group}\n\n" + "\n".join(lines) + "\n~~~")
+    index = (HERE / "index.md").read_text(encoding="utf-8")
+    index = index.replace("<!-- setup -->", setup).replace("<!-- terminal -->", raw(home.select_one(".term")))
+    write("index", index.replace("<!-- contents -->", "\n\n".join(toc)))
+
+    parts = ["# Quickstart", raw(quick.select_one(".lede")), raw(quick.select_one(".setup"))]
+    for step in quick.select(".step[id]"):
+        parts.append(heading_md(step.h2.extract(), step["id"]))
+        parts.extend(content(step))
+    more = quick.select_one(".next")
+    more["class"] = ["vba-next"]
+    parts.extend(["## Where next", raw(more)])
+    write("quickstart", "\n\n".join(parts))
+
+    for slug, section in sections.items():
+        usecase = section.select_one(".usecase")
+        heading = (usecase.header.h3 if usecase else section.h2).extract()
+        badges = [str(b.extract()) for b in heading.select(".badge")]
+        parts = ["# " + heading.get_text(" ", strip=True)]
+        if badges:
+            parts.append(raw('<div class="vba-marks">' + " ".join(badges) + "</div>"))
+        if usecase:
+            parts.append(raw(usecase.select_one(".who")))
+            section = usecase.select_one(".body")
+        if section.select_one(
+            "pre.cmd, .synopsis, [data-app-noun], [data-app-name], [data-only], [data-doc-stem], "
+            "code:not([data-fixed]):-soup-contains('excel-vba')"
+        ):
+            parts.append(setup)
+        parts.extend(content(section))
+        write(slug, "\n\n".join(parts))
+
+    return {
+        "id": edition,
+        "base": f"../{edition}/",
+        "pages": anchors,
+        "label": edition,
+        "note": "Development" if edition == "dev" else "Stable",
+    }
+
+
+def build_edition(edition, folder, source, dest, *, local_preview=False):
+    """Build one edition, using the recordings and images from that checkout."""
+    static = source / "_static"
+    shutil.copytree(folder / "assets/img", static / "img")
+    casts = folder / "assets/casts.js"
+    if casts.is_file():
+        shutil.copyfile(casts, static / "casts.js")
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "sphinx",
+            "-b",
+            "html",
+            "-W",
+            "-q",
+            "-c",
+            str(HERE),
+            "-d",
+            str(source.parent / "doctrees" / source.name),
+            *(["-t", "local_preview"] if local_preview else []),
+            "-D",
+            f"release={edition}",
+            "-D",
+            f"html_favicon={folder / 'favicon.png'}",
+            str(source),
+            str(dest),
+        ],
+        check=True,
+    )
+
+
+def add_pickers(site, editions):
+    """Use actual section IDs, including those assigned by Sphinx to unlabelled headings."""
+    from jinja2 import Environment, FileSystemLoader, StrictUndefined
+
+    template = Environment(
+        loader=FileSystemLoader(HERE / "_templates"), undefined=StrictUndefined, autoescape=True
+    ).get_template("version-picker.html")
+    for edition in editions:
+        edition["pages"]["search"] = []
+        for slug, ids in edition["pages"].items():
+            page = site / edition["id"] / f"{slug}.html"
+            document = BeautifulSoup(page.read_text(encoding="utf-8"), "html.parser")
+            ids.extend(section["id"] for section in document.select("section[id]") if section["id"] not in ids)
+    for page in site.glob("*/*.html"):
+        edition = page.parent.name
+        html = page.read_text(encoding="utf-8")
+        picker = template.render(picker_current=edition, picker_editions=editions, pagename=page.stem)
+        if "</body>" not in html:
+            raise ValueError(f"Cannot place version picker on {page}")
+        html = html.replace("</body>", picker + "\n</body>", 1)
+        page.write_text(html, encoding="utf-8")
+
+
+def check(site, *, local_preview=False):
+    """Verify the hosted edition or the full local site with cross-edition links."""
+    site = site.resolve()
+    roots = {site / name: folder for name, folder in SOURCES.items()} if local_preview else {site: PUBLIC}
+    documents = {
+        path: BeautifulSoup(path.read_text(encoding="utf-8"), "html.parser")
+        for root in roots
+        for path in root.glob("*.html")
+    }
+    if not documents:
+        raise ValueError("No handbook pages found")
+    for root, folder in roots.items():
+
+        def examples(docs):
+            return Counter(
+                (term["data-cast"], term.get("data-steps"), term.has_attr("data-running"))
+                for doc in docs
+                for term in doc.select(".term[data-cast]")
+            )
+
+        originals = (load(folder, page) for page in ("index", "quickstart", "guide"))
+        rendered = (doc for path, doc in documents.items() if path.parent == root)
+        recordings = examples(originals)
+        if recordings != examples(rendered):
+            raise ValueError(f"{root}: terminal examples no longer match the source pages")
+        start = documents[root / "index.html"]
+        if len(start.select(".setup [data-tool]")) != 4 or len(start.select(".setup [data-run]")) != 3:
+            raise ValueError(f"{root}: missing Office application or runner controls")
+        scripts = {s["src"].split("?")[0].split("/")[-1] for s in start.select("script[src]")}
+        if "handbook.js" not in scripts or ("casts.js" in scripts) != bool(recordings):
+            raise ValueError(f"{root}: missing or unexpected interactive scripts")
+        if not (root / "searchindex.js").is_file() or not start.select_one("article .vba-edition"):
+            raise ValueError(f"{root}: missing search index or edition label")
+    for page, document in documents.items():
+        if not document.select_one(".searchbox input"):
+            raise ValueError(f"{page}: missing search field for the Read the Docs search addon")
+        for setup in document.select(".setup"):
+            if [b["data-run"] for b in setup.select("[data-run]")] != ["uvx", "installed", "exe"]:
+                raise ValueError(f"{page}: unexpected runner order")
+        if local_preview:
+            if len(document.select(".vba-picker a[aria-current]")) != 1 or len(document.select(".vba-picker a")) != len(
+                SOURCES
+            ):
+                raise ValueError(f"{page}: invalid version picker")
+            if not document.select_one('script[src*="picker.js"]'):
+                raise ValueError(f"{page}: missing picker script")
+        elif document.select_one('.vba-picker, script[src*="picker.js"], link[href*="picker.css"]'):
+            raise ValueError(f"{page}: Read the Docs provides its own version picker")
+        for tag in document.select("a[href], link[href], img[src], script[src]"):
+            href = tag.get("href", tag.get("src"))
+            if re.match(r"^(?:[a-zA-Z][\w+.-]*:|//)", href):
+                continue
+            path, _, fragment = href.partition("#")
+            path = path.partition("?")[0]
+            target = (page.parent / path).resolve() if path else page
+            if not target.is_relative_to(site) or not target.is_file():
+                raise ValueError(f"{page}: invalid link {href}")
+            if fragment and target in documents and not documents[target].find(id=fragment):
+                raise ValueError(f"{page}: missing section {href}")
+    print(f"Checked {len(documents)} pages and their links.")
+
+
+def build():
+    BUILD.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=BUILD) as work:
+        stage = Path(work)
+        dest = stage / "html"
+        editions = [prepare(name, folder, stage / name) for name, folder in SOURCES.items()]
+        for name, folder in SOURCES.items():
+            build_edition(name, folder, stage / name, dest / name, local_preview=True)
+        add_pickers(dest, editions)
+        (dest / "index.html").write_text(
+            '<!doctype html><html lang="en"><meta charset="utf-8"><title>vba-edit</title>'
+            '<meta http-equiv="refresh" content="0;url=dev/index.html"><a href="dev/index.html">Handbook</a></html>',
+            encoding="utf-8",
+        )
+        check(dest, local_preview=True)
+        if SITE.exists():
+            if not (SITE / "dev" / "_static" / "picker.js").is_file():
+                raise ValueError(f"Unrecognized output directory: {SITE}")
+            shutil.rmtree(SITE)
+        dest.rename(SITE)
+    print(f"Built {SITE}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--serve", type=int, metavar="PORT", help="serve on loopback (0 chooses an unused port)")
+    parser.add_argument("--open", action="store_true", help="open the preview in the default browser")
+    args = parser.parse_args()
+    build()
+    if args.serve is not None or args.open:
+        handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(SITE))
+        with http.server.ThreadingHTTPServer(("127.0.0.1", args.serve or 0), handler) as server:
+            url = f"http://127.0.0.1:{server.server_port}/dev/index.html"
+            print(f"Preview at {url} (Ctrl+C to stop)", flush=True)
+            if args.open:
+                webbrowser.open(url)
+            try:
+                server.serve_forever()
+            except KeyboardInterrupt:
+                pass
+
+
+if __name__ == "__main__":
+    main()

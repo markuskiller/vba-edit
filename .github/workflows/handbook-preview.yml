@@ -1,0 +1,65 @@
+name: Check handbook
+
+on:
+  push:
+    branches: [dev, codex/sphinx-handbook-preview]
+    paths:
+      - '.readthedocs.yaml'
+      - 'website/handbook/**'
+      - 'website/public/**'
+      - 'website/versions/0.5.1/**'
+      - '.github/workflows/handbook-preview.yml'
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - '.readthedocs.yaml'
+      - 'website/handbook/**'
+      - 'website/public/**'
+      - 'website/versions/0.5.1/**'
+      - '.github/workflows/handbook-preview.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  handbook:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      READTHEDOCS_OUTPUT: ${{ github.workspace }}/build/rtd
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: website/handbook/requirements.txt
+      - name: Install handbook dependencies
+        run: python -m pip install -r website/handbook/requirements.txt
+      - name: Check source pages and interactive scripts
+        run: |
+          python website/tools/check_site.py
+          node --check website/handbook/_static/handbook.js
+          node --check website/handbook/_preview/picker.js
+      - name: Check the single-version Read the Docs build
+        env:
+          READTHEDOCS_GIT_IDENTIFIER: dev
+          READTHEDOCS_VERSION: latest
+        run: python website/handbook/build_rtd.py
+      - name: Test interactive examples and search in Chromium
+        run: |
+          python -m pip install playwright==1.64.0
+          python -m playwright install --with-deps --only-shell chromium
+          python website/handbook/check_browser.py
+      - name: Build both Sphinx editions and check links and examples
+        run: python website/handbook/preview.py
+      - name: Save the static preview
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vba-edit-handbook
+          path: build/handbook/html/
+          retention-days: 7
+          if-no-files-found: error

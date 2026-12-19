@@ -1,0 +1,87 @@
+/* Place the disclosure outside the theme's sticky header and sidebars. */
+.vba-picker {
+  --edge: max(1rem, env(safe-area-inset-right));
+  --bottom: max(1rem, env(safe-area-inset-bottom));
+  position: fixed;
+  right: var(--edge);
+  bottom: var(--bottom);
+  z-index: 30;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: #f7f7f7;
+  background: transparent;
+  font: 500 .9375rem/1.35 system-ui, sans-serif;
+}
+.vba-picker > summary, .vba-picker > nav {
+  background: #242525;
+  border: 1px solid #454747;
+  border-radius: .4rem;
+  box-shadow: 0 3px 14px #0002;
+}
+.vba-picker > summary {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 44px;
+  padding: .55rem .8rem;
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+  color: inherit;
+}
+.vba-picker > summary::-webkit-details-marker { display: none; }
+.vba-picker > summary:hover { background: #303232; }
+.vba-picker .vba-branch { margin-left: .4rem; color: #acb1b0; }
+.vba-picker .vba-version { color: #ffcb77; }
+.vba-picker .is-stable { color: #54da99; }
+.vba-picker > summary::after {
+  content: "";
+  margin-left: .45rem;
+  border: .34rem solid transparent;
+  border-bottom: 0;
+  border-top-color: #b2b6b5;
+}
+.vba-picker[open] > summary::after { transform: rotate(180deg); }
+.vba-picker > nav {
+  position: absolute;
+  bottom: calc(100% + .5rem);
+  right: 0;
+  width: min(16rem, 100vw - var(--edge) - 1rem);
+  max-height: calc(100dvh - var(--bottom) - 5rem);
+  padding: .35rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.vba-picker-title {
+  padding: .55rem .65rem;
+  color: #bac1bf;
+  font-size: .72rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+.vba-picker nav a {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  min-height: 44px;
+  padding: .45rem .65rem;
+  border-radius: .25rem;
+  color: #fff;
+  text-decoration: none;
+  font-size: .875rem;
+}
+.vba-picker nav a span { margin-left: auto; color: #c5cdca; font-size: .8125rem; }
+.vba-picker nav a[aria-current] { background: #363b39; }
+.vba-picker nav a[aria-current]::before { content: "✓"; color: #72e6b0; }
+.vba-picker nav a:hover { background: #454b49; }
+.vba-picker :is(summary, a):focus-visible { outline: 2px solid #60daf7; outline-offset: -3px; }
+@media (max-width: 36rem) {
+  .vba-picker { --edge: max(.6rem, env(safe-area-inset-right)); --bottom: max(.6rem, env(safe-area-inset-bottom)); }
+  .vba-picker > summary { padding-inline: .7rem; }
+  .vba-picker .vba-branch { display: none; }
+}
+@media print {
+  .vba-picker { display: none; }
+}

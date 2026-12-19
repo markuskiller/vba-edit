@@ -1,61 +1,22 @@
-# vba-edit docs site
+# vba-edit documentation
 
-A static site with no build step: three pages (`index.html`, `quickstart.html`, `guide.html`), one stylesheet,
-one script, no external requests. Everything that gets served is in `public/`.
+The handbook uses Sphinx, MyST and Shibuya. Read the Docs Community builds one edition per Git
+ref using the repository's [configuration](../.readthedocs.yaml). See the
+[handbook build and hosting guide](handbook/README.md) for the local preview, CI and project setup.
 
-```
-website/
-├── public/                 what Cloudflare Pages serves
-│   ├── index.html          landing page
-│   ├── quickstart.html     five-step quickstart
-│   ├── guide.html          the complete guide (one page, filterable table of contents)
-│   ├── 404.html
-│   ├── _headers            security headers, Content-Security-Policy, cache rules
-│   ├── _redirects          /docs -> /guide and a few shortcuts
-│   └── assets/
-│       ├── site.css        design tokens, light and dark theme, all components
-│       ├── site.js         theme, "your setup" switcher, terminal player, tabs, contents filter
-│       ├── theme.js        applies a stored theme before first paint
-│       ├── casts.js        GENERATED: the terminal recordings
-│       └── img/            GENERATED: the screenshots
-└── tools/                  maintainer scripts, not served
-    ├── demo_project.py         builds the sample Budget.xlsm
-    ├── record_casts.py         runs the real commands and writes assets/casts.js
-    ├── cli_runner.py           helper for the recorder
-    ├── capture_screenshots.py  takes the screenshots
-    ├── check_site.py           checks links, anchors, recordings and the CSP rules
-    └── check_commands.py       checks the commands and options on the pages against the real parsers
-```
+## Editing the handbook
 
-## Preview locally
+- Edit the landing page in `handbook/index.md`.
+- Edit the source text and interactive examples in `public/quickstart.html` and `public/guide.html`.
+  The guide's table of contents determines the chapter names and navigation. Each top-level section
+  becomes a separate page. The first recording on `public/index.html` appears on the landing page.
+- Change handbook styling and controls in `handbook/_static/`. The scripts and styles in
+  `public/assets/` belong to the standalone source pages. Only the recordings and images are shared.
+- Treat `versions/0.5.1/` as a frozen snapshot for local comparisons.
 
-```powershell
-python -m http.server 8765 --directory website/public
-# http://127.0.0.1:8765/
-```
-
-Links use the `.html` form so they work with any static server. Cloudflare Pages redirects them to the
-extensionless URLs (`/guide`).
-
-## Deploy to Cloudflare Pages
-
-Connect the repository in the Cloudflare dashboard (Workers & Pages, Create, Pages, Connect to Git) with:
-
-| Setting | Value |
-|---|---|
-| Framework preset | None |
-| Build command | *(empty)* |
-| Build output directory | `website/public` |
-| Production branch | the branch the docs should track |
-
-Or upload directly, without connecting the repository:
-
-```powershell
-npx wrangler pages deploy website/public --project-name vba-edit-docs
-```
-
-`_headers` sets a strict Content-Security-Policy (`script-src 'self'; style-src 'self'`). Inline `<script>`,
-`<style>` and `style=""` attributes are therefore blocked; `check_site.py` fails if one slips in.
+The original source pages can still be viewed with
+`python -m http.server 8765 --bind 127.0.0.1 --directory website/public`.
+The handbook build does not publish that directory or use its hosting rules.
 
 ## Before publishing a change
 

@@ -1,0 +1,5 @@
+{% extends "!search.html" %}
+{% block searchbox %}
+  {# Shibuya's Read the Docs search listener looks for .searchbox input on every page. #}
+  <div class="searchbox">{{ super() }}</div>
+{% endblock %}
