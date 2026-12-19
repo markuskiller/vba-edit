@@ -10,7 +10,7 @@ Speichere deine Office-Makros als Textdateien. Sobald du eine Änderung im Edito
 
 <pre class="cmd"><span class="p">PS&gt; </span>excel-vba edit -f Budget.xlsm --vba-directory src</pre>
 
-Führe den Befehl im Ordner mit einer **Kopie** deiner <span data-app-noun>Excel-Datei</span> aus. Der [Befehl edit](edit.md) exportiert die Module nach `src` und überwacht den Ordner auf Änderungen. Mit **Strg+C** beendest du die Sitzung.
+Führe den Befehl im Ordner mit einer **Kopie** deiner <span data-app-noun>Excel-Datei</span> aus. Der [Befehl edit](edit.md) exportiert die Module nach `src` und überwacht den Ordner auf Änderungen. Mit **Ctrl+C** beendest du die Sitzung.
 
 ## Eine Sitzung mit Excel
 

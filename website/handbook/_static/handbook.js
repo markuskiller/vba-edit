@@ -18,7 +18,7 @@
   // Only the editor's annotations are translated. The terminal shows the real CLI output.
   const notes = new Map([
     ["In your editor: change the message in src\\Reporting.bas and press Ctrl+S",
-      "Ändere die Meldung in src\\Reporting.bas im Editor und drücke Strg+S."],
+      "Ändere die Meldung in src\\Reporting.bas im Editor und drücke Ctrl+S."],
     ["Add a new file src\\Forecast.bas and save it",
       "Erstelle die Datei src\\Forecast.bas und speichere sie."],
     ["... a morning of editing with `excel-vba edit` running ...",
@@ -32,7 +32,7 @@
     ["In the VBA editor: change the message in Reporting, then switch to your editor",
       "Ändere die Meldung in Reporting im VBA-Editor und wechsle dann in deinen Editor."],
     ["In your editor: change the number format in src\\Helpers.bas and press Ctrl+S",
-      "Ändere das Zahlenformat in src\\Helpers.bas im Editor und drücke Strg+S."],
+      "Ändere das Zahlenformat in src\\Helpers.bas im Editor und drücke Ctrl+S."],
     ["Now change Reporting on BOTH sides before the next sync",
       "Ändere Reporting vor der nächsten Synchronisierung auf BEIDEN Seiten."],
   ]);
