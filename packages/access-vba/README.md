@@ -84,6 +84,6 @@ pip install access-vba
 
 > 💡 **Complete Option Matrix**: available **[here](https://langui.ch/current-projects/vba-edit/#OptionMatrix)**
 
-> **Note:** Access VBA support covers standard modules and class modules only. UserForms are not supported.
+> **Note:** Access supports standard and class modules. In 0.6.0, `import` and `edit` also update the VBA code behind existing Access forms and reports that have a module. Form and report layouts and VBA UserForms are unsupported. Experimental two-way editing in Access covers standard modules only.
 
 [English handbook](https://vba-edit.readthedocs.io/en/v0.6.0/) · [Deutsches Handbuch](https://vba-edit.readthedocs.io/de/v0.6.0/)
