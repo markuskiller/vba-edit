@@ -1,7 +1,7 @@
 # Versionen
 
 ~~~{raw} html
-<p>Die stabile Version ist <strong>0.5.1</strong>. Dieses Handbuch beschreibt <strong>0.6.0</strong>, derzeit als Release Candidate 0.6.0rc1 verfügbar. Die vollständige Versionsgeschichte findest du im <a href="https://github.com/markuskiller/vba-edit/blob/v0.6.0rc1/CHANGELOG.md">Änderungsprotokoll</a>.</p>
+<p>Dieses Handbuch beschreibt <strong>0.6.0</strong>. Die Kennzeichnung <span class="badge new">0.6</span> weist auf Funktionen hin, die mit dieser Version hinzugekommen sind. Die vollständige Versionsgeschichte findest du im <a href="https://github.com/markuskiller/vba-edit/blob/v0.6.0/CHANGELOG.md">Änderungsprotokoll</a>.</p>
 ~~~
 
 ## Neu in 0.6.0
@@ -22,7 +22,7 @@
 (after-a4)=
 ## Korrekturen nach 0.6.0a4
 
-Diese Korrekturen sind in 0.6.0rc1 enthalten. Darauf bezieht sich die Angabe «nach 0.6.0a4» im Handbuch.
+Version 0.6.0 enthält alle folgenden Korrekturen.
 
 ~~~{raw} html
 <ul>

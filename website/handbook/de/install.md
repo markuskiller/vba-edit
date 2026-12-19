@@ -3,7 +3,7 @@
 <!-- setup -->
 
 ~~~{raw} html
-<p><strong>Voraussetzungen.</strong> Du brauchst Windows und die Desktopversion der Office-Anwendung, mit der du arbeiten möchtest. Wenn du vba-edit über Python ausführst, brauchst du für Version 0.6.0 mindestens Python 3.11. Die stabile Version 0.5.1 läuft auch mit Python 3.10.</p>
+<p><strong>Voraussetzungen.</strong> Du brauchst Windows und die Desktopversion der Office-Anwendung, mit der du arbeiten möchtest. Wenn du vba-edit über Python ausführst, brauchst du für Version 0.6.0 mindestens Python 3.11. Version 0.5.1 läuft auch mit Python 3.10.</p>
 ~~~
 
 ~~~{raw} html
@@ -36,39 +36,15 @@
 </div>
 ~~~
 
-(install-prerelease)=
-## 0.6.0rc1 installieren
+(install-version)=
+## Genau Version 0.6.0 verwenden
+
+Wenn du auch nach dem Erscheinen einer neueren Version mit der hier beschriebenen Version arbeiten möchtest, gib die Versionsnummer im Befehl an.
 
 ~~~{raw} html
-<p>Der Release Candidate 0.6.0rc1 enthält die mit <span class="badge new">0.6</span> markierten Funktionen. Die stabile Version ist 0.5.1. Mit den folgenden Befehlen beziehst du vba-edit von TestPyPI und die Abhängigkeiten von PyPI.</p>
+<pre class="cmd" data-fixed=""><span class="p">PS&gt; </span>uvx --from vba-edit==0.6.0 excel-vba --version</pre>
 ~~~
 
 ~~~{raw} html
-<div class="tabs">
-<div aria-label="Möglichkeiten zum Bezug der Vorabversion" class="tablist" role="tablist">
-<button type="button">pip</button>
-<button type="button">uv</button>
-<button type="button">uvx</button>
-<button type="button">Windows .exe</button>
-</div>
-<div class="tabpanel">
-<p>Führe diesen Befehl in einer aktivierten virtuellen Umgebung aus.</p>
-<pre class="cmd" data-fixed=""><span class="p">PS&gt; </span>pip install --find-links https://test.pypi.org/simple/vba-edit/ vba-edit==0.6.0rc1</pre>
-</div>
-<div class="tabpanel">
-<p>Installiere die Vorabversion mit uv in deiner virtuellen Umgebung.</p>
-<pre class="cmd" data-fixed=""><span class="p">PS&gt; </span>uv pip install vba-edit==0.6.0rc1 --find-links https://test.pypi.org/simple/vba-edit/</pre>
-</div>
-<div class="tabpanel">
-<p>Mit <code data-fixed="">--from</code> wählst du die Vorabversion für diesen Aufruf. Ersetze <code data-fixed="">--version</code> durch den Befehl, den du ausprobieren möchtest.</p>
-<pre class="cmd" data-fixed=""><span class="p">PS&gt; </span>uvx --from vba-edit==0.6.0rc1 --find-links https://test.pypi.org/simple/vba-edit/ excel-vba --version</pre>
-</div>
-<div class="tabpanel">
-<p>Lade unter <strong>Assets</strong> der <a href="https://github.com/markuskiller/vba-edit/releases/tag/v0.6.0rc1">Version 0.6.0rc1</a> die ausführbare Datei für deine Anwendung herunter. Der Link zur <em>neuesten Version</em> weiter oben führt immer zur stabilen Version.</p>
-</div>
-</div>
-~~~
-
-~~~{raw} html
-<p>Bei allen Varianten sollte <code>excel-vba --version</code> anschliessend die Versionsnummer <code data-fixed="">0.6.0rc1</code> anzeigen.</p>
+<p>In einer virtuellen Umgebung verwendest du <code data-fixed="">uv pip install vba-edit==0.6.0</code> oder <code data-fixed="">pip install vba-edit==0.6.0</code>. Die eigenständigen Programme findest du unter <strong>Assets</strong> auf der <a href="https://github.com/markuskiller/vba-edit/releases/tag/v0.6.0">Seite zur Version 0.6.0</a>.</p>
 ~~~

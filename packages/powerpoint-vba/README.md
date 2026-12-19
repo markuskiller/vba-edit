@@ -85,4 +85,4 @@ pip install powerpoint-vba
 
 > 💡 **Complete Option Matrix**: available **[here](https://langui.ch/current-projects/vba-edit/#OptionMatrix)**
 
-[English handbook](https://vba-edit.readthedocs.io/en/latest/) · [Deutsches Handbuch](https://vba-edit.readthedocs.io/de/latest/)
+[English handbook](https://vba-edit.readthedocs.io/en/v0.6.0/) · [Deutsches Handbuch](https://vba-edit.readthedocs.io/de/v0.6.0/)

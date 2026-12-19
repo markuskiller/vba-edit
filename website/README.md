@@ -69,5 +69,7 @@ python capture_screenshots.py C:\Temp\shots-run-1
 
 ## When a release ships
 
-Search `public/` for the version strings and adjust them: `0.6.0a4`, `0.5.1`, `November 2026`, and the
-`badge new` marks (features that are in the pre-release but not in the stable release).
+Update the English pages in `public/` and the matching Swiss German pages in `handbook/de/`.
+Check the version numbers, package sources, download links and `badge new` labels. Keep safety
+warnings for older versions. Follow the [release checklist](handbook/README.md#publishing-a-release)
+to activate the new documentation in both languages.

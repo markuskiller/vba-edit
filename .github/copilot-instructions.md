@@ -205,7 +205,7 @@ When updating CHANGELOG.md:
 ## Documentation Strategy
 
 ### Current Approach
-- **Public handbook** on [Read the Docs](https://vba-edit.readthedocs.io/) from 0.6.0rc1. Keep English and Swiss Standard German pages in sync, including interactive examples.
+- **Public handbook** on [Read the Docs](https://vba-edit.readthedocs.io/) for 0.5.1 and later. Keep English and Swiss Standard German pages in sync, including interactive examples.
 - **Keep development docs private**: Testing guides, build processes, and internal documentation remain in local/gitignored `docs/` folder
 
 ### Public Documentation (What to Include)
@@ -360,9 +360,8 @@ This applies to both `gh release create` and `gh release edit`.
 
 ### Edit Mode Sync Behavior
 - **Initial export**: All VBA code exported to files when `edit` command starts
-- **One-way sync**: External editor → Office VBA (on save [CTRL+S])
-- **NO bi-directional sync**: Changes made in Office VBA editor while edit mode is active are NOT synced back to external files
-- **Future consideration**: Bi-directional sync may be added (e.g., via keyboard shortcut in terminal while edit mode active)
+- **Default behavior**: Saving a source file updates Office. VBA editor changes stay in Office.
+- **Experimental two-way sync**: With `edit --bidirectional`, standard modules and supported document modules also sync from Office to files. Conflicting changes pause the affected module. Classes, UserForms, Access form and report code, and references are excluded.
 
 ### VBA Trust Requirement
 - All operations require "Trust access to VBA project object model" enabled

@@ -39,5 +39,5 @@
 ~~~
 
 ~~~{raw} html
-<p class="muted">In Version 0.5.1 schliesst <code data-fixed="">export</code> auch ein bereits geöffnetes Dokument, ohne zu speichern. Wenn du diese stabile Version verwendest, speichere das Dokument vor dem Export.</p>
+<p class="muted">In Version 0.5.1 schliesst <code data-fixed="">export</code> auch ein bereits geöffnetes Dokument, ohne zu speichern. Wenn du 0.5.1 verwendest, speichere das Dokument vor dem Export.</p>
 ~~~
