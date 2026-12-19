@@ -1,0 +1,4 @@
+Sphinx==9.1.1
+myst-parser==5.2.1
+shibuya==2026.7.12
+beautifulsoup4==4.15.0

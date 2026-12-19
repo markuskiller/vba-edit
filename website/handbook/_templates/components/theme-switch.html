@@ -1,0 +1,10 @@
+{% if handbook_version %}
+  <nav class="vba-languages" aria-label="{{ 'Sprache' if language == 'de' else 'Language' }}">
+    {% for code, title in [('en', 'English'), ('de', 'Deutsch (Schweiz)')] %}
+      <a href="/{{ code }}/{{ handbook_version | e }}/{{ pagename | e }}.html"
+         lang="{{ code }}" hreflang="{{ code }}" title="{{ title }}"
+         {% if language == code %}aria-current="page"{% endif %}>{{ code | upper }}</a>
+    {% endfor %}
+  </nav>
+{% endif %}
+{% include "!components/theme-switch.html" %}

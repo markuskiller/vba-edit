@@ -1,0 +1,9 @@
+{% if language == "de" %}
+  <div class="sy-foot-copyright">
+    {% if show_copyright %}<p>{{ copyright }}</p>{% endif %}
+    <p>Erstellt mit <a href="https://www.sphinx-doc.org/">Sphinx</a> und dem
+      <a href="https://shibuya.lepture.com">Theme Shibuya</a>.</p>
+  </div>
+{% else %}
+  {% include "!components/foot-copyright.html" %}
+{% endif %}

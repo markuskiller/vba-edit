@@ -1,0 +1,12 @@
+{% extends "!search.html" %}
+{% block searchtext %}
+  {% if language == "de" %}
+    <p>Bei mehreren Suchbegriffen werden nur Seiten angezeigt, die alle Begriffe enthalten.</p>
+  {% else %}
+    {{ super() }}
+  {% endif %}
+{% endblock %}
+{% block searchbox %}
+  {# Shibuya's Read the Docs search listener looks for .searchbox input on every page. #}
+  <div class="searchbox">{{ super() }}</div>
+{% endblock %}
