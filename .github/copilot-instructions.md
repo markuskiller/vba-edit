@@ -285,6 +285,8 @@ When updating CHANGELOG.md:
 
 ### Release Process
 - Pre-releases go through `dev` branch
+- Keep one rolling pre-release active. Retire the previous pre-release when publishing its successor and preserve its Git tag.
+- Keep all alpha, beta and RC changes together under [Unreleased]. Update the current pre-release link and date in place. Give this section its final version heading when the stable release ships.
 - Stable releases merge `dev` → `main`
 - Always update `pyproject.toml` version before release
 - Update CHANGELOG.md with release date
