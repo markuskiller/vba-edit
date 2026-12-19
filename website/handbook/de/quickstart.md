@@ -37,8 +37,8 @@ Du brauchst Windows und eine Desktopversion von Microsoft Office. Wähle, wie du
 
 ~~~{raw} html
 <div class="callout">
-<p class="callout-title">Stabile Version oder Vorabversion?</p>
-<p>Mit allen drei Varianten erhältst du die stabile Version 0.5.1. Damit kannst du alle Schritte in diesem Schnelleinstieg ausführen. Im Handbuch sind die wenigen Funktionen gekennzeichnet, die den Release Candidate 0.6.0rc1 erfordern. Dort erfährst du auch, <a href="install.html#install-prerelease">wie du ihn installierst</a>.</p>
+<p class="callout-title">Versionsnummer prüfen</p>
+<p>Führe vor dem nächsten Schritt <code>excel-vba --version</code> aus. Dieser Schnelleinstieg verwendet <a href="install.html#install-version">Version 0.6.0</a>. Bei älteren Versionen musst du vor dem Aufruf von <code data-fixed="">check</code> einige Vorsichtsmassnahmen treffen.</p>
 </div>
 ~~~
 
@@ -62,8 +62,8 @@ Du brauchst Windows und eine Desktopversion von Microsoft Office. Wähle, wie du
 
 ~~~{raw} html
 <div class="callout warn">
-<p class="callout-title">Schliesse vor der Prüfung <span data-app-name="">Excel</span> und wechsle in einen leeren Ordner</p>
-<p>In der stabilen Version 0.5.1 und den Vorabversionen bis und mit 0.6.0a4 legt die Prüfung im aktuellen Ordner eine Datei namens <code data-fixed="">test</code> im Format deiner Anwendung an (<code data-fixed="">test.xlsm</code>, <code data-fixed="">test.docm</code>, <code data-fixed="">test.pptm</code> oder <code data-fixed="">test.accdb</code>). Eine bereits vorhandene Datei mit demselben Namen wird überschrieben oder gelöscht. Am Ende schliesst vba-edit <span data-app-name="">Excel</span>. Führe die Prüfung deshalb in einem leeren Ordner aus und schliesse <span data-app-name="">Excel</span> vorher. Neuere Versionen verwenden einen temporären Ordner und lassen <span data-app-name="">Excel</span> geöffnet, wenn du es bereits gestartet hast.</p>
+<p class="callout-title">Für 0.5.1 bis 0.6.0a4 zuerst <span data-app-name="">Excel</span> schliessen und in einen leeren Ordner wechseln</p>
+<p>In 0.5.1 und den Vorabversionen bis und mit 0.6.0a4 legt die Prüfung im aktuellen Ordner eine Datei namens <code data-fixed="">test</code> im Format deiner Anwendung an (<code data-fixed="">test.xlsm</code>, <code data-fixed="">test.docm</code>, <code data-fixed="">test.pptm</code> oder <code data-fixed="">test.accdb</code>). Eine bereits vorhandene Datei mit demselben Namen wird überschrieben oder gelöscht. Am Ende schliesst vba-edit <span data-app-name="">Excel</span>. Führe die Prüfung deshalb in einem leeren Ordner aus und schliesse <span data-app-name="">Excel</span> vorher. Neuere Versionen verwenden einen temporären Ordner und lassen <span data-app-name="">Excel</span> geöffnet, wenn du es bereits gestartet hast.</p>
 </div>
 ~~~
 

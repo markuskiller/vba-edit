@@ -12,11 +12,10 @@ the vba-edit package, a deployment token or Cloudflare.
    access to `markuskiller/vba-edit`. Sign in to [Read the Docs](https://app.readthedocs.org/) with GitHub.
 3. In **Projects → Add project**, select the repository. Use `vba-edit` if available, English and
    versioned URLs. Keep the configuration path at the repository root, `.readthedocs.yaml`.
-4. Set the project's **Default branch** to `dev` and **Default version** to `latest`. If the import
+4. Set **Default branch** to `dev`. Use `latest` as the initial **Default version**. If the import
    first built `main`, save the settings and rebuild `latest`. Confirm that the build log shows the
    expected commit from `dev`. The GitHub integration handles subsequent pushes.
-5. Under **Settings → Addons**, enable the bottom-right flyout and search. Keep `stable` inactive
-   for now. The old `v0.5.1` tag lacks this build configuration. The archived preview is local only.
+5. Under **Settings → Addons**, enable the bottom-right flyout and search.
 6. Follow **View docs** for `latest`. Verify the styles, sidebar, search, and one native version menu.
    Check the Word and .exe command in `quickstart.html?app=word&run=exe#edit`, copy it, switch back to
    uvx, then replay an Excel recording. Check version switching once a second edition is active.
@@ -81,13 +80,24 @@ Open <http://127.0.0.1:8767/dev/index.html>. The preview pairs the working copy 
 `website/versions/0.5.1/` snapshot. Its local picker preserves matching chapters, anchors and setup choices.
 The preview writes to `build/handbook/html/` and runs independently of Read the Docs.
 
-## Release candidates
+## Publishing a release
 
-Before tagging, update the release-specific source text and installation instructions. GitHub prereleases
-currently publish to TestPyPI. Verify the candidate version explicitly because a plain `uvx excel-vba`
-can still run the previous public release.
+Keep **Default branch** set to `dev` in both projects so `latest` continues to track development.
+Leave the documentation-only branch `0.5.1` active and visible for the
+[English](https://vba-edit.readthedocs.io/en/0.5.1/) and
+[German](https://vba-edit.readthedocs.io/de/0.5.1/) archives. The original `v0.5.1` tag predates
+the Read the Docs configuration and must stay unchanged.
 
-Activate the tag in **Versions → Add version**, leave it visible and verify the build. To feature a
-candidate at the site root, select the exact tag as **Default version**. Read the Docs excludes
-prereleases from `stable`. After the first final release with this configuration has built successfully,
-activate `stable`, verify its output and choose it as **Default version**. Keep `latest` tracking `dev`.
+1. Update the English and German installation instructions and release notes together. For a
+   candidate, use the exact TestPyPI version and keep the stable handbook as the default.
+2. After publishing a final release, activate its tag in **Versions → Add version** in both
+   projects. For 0.6.0, keep `v0.6.0` visible and link the release notes to the pinned
+   [English](https://vba-edit.readthedocs.io/en/v0.6.0/) and
+   [German](https://vba-edit.readthedocs.io/de/v0.6.0/) editions.
+3. Activate or rebuild `stable` in both projects. Check that the tag and `stable` builds use
+   the release commit. Test both `/en/stable/` and `/de/stable/`, including the Quickstart.
+   Confirm the page displays the new version and the browser stays on the `stable` URL.
+4. Once both languages pass, remove the temporary `/en/stable/*` and `/de/stable/*` redirects
+   to 0.5.1 under **Settings → Redirects**. Switch **Default version** from `0.5.1` to `stable`
+   in both projects. Check the site root, language links and version picker. Deactivate the
+   superseded candidate in both projects and retain its Git tag.

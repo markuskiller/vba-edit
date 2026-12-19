@@ -84,8 +84,8 @@
         </div>
       </div>
       <div class="callout">
-        <p class="callout-title">Stable or pre-release?</p>
-        <p>These three routes give you the stable release, 0.5.1. Everything in this quickstart works with it. The guide marks the few features that need the 0.6.0rc1 release candidate and <a href="guide.html#install-prerelease">shows how to install it</a>.</p>
+        <p class="callout-title">Check your version</p>
+        <p>Run <code>excel-vba --version</code> before the next step. This quickstart uses <a href="guide.html#install-version">version 0.6.0</a>. Older versions need extra care when running <code data-fixed>check</code>.</p>
       </div>
     </section>
 
@@ -101,8 +101,8 @@
         <p>Then let the tool confirm it can reach the VBA project.</p>
       </div>
       <div class="callout warn">
-        <p class="callout-title">Before you run the check: empty folder, <span data-app-name>Excel</span> closed</p>
-        <p>In the stable 0.5.1 and the pre-releases up to 0.6.0a4, the check creates a scratch file named <code data-fixed>test</code> with your application's file type (<code data-fixed>test.xlsm</code>, <code data-fixed>test.docm</code>, <code data-fixed>test.pptm</code>, <code data-fixed>test.accdb</code>) in the current folder, replaces or deletes a file of that name that is already there, and closes <span data-app-name>Excel</span> when it is done. So run it from an empty folder, with <span data-app-name>Excel</span> closed. Later versions use a temporary folder and leave an open <span data-app-name>Excel</span> alone.</p>
+        <p class="callout-title">In 0.5.1 through 0.6.0a4, close <span data-app-name>Excel</span> and use an empty folder</p>
+        <p>In 0.5.1 and the pre-releases up to 0.6.0a4, the check creates a scratch file named <code data-fixed>test</code> with your application's file type (<code data-fixed>test.xlsm</code>, <code data-fixed>test.docm</code>, <code data-fixed>test.pptm</code>, <code data-fixed>test.accdb</code>) in the current folder, replaces or deletes a file of that name that is already there, and closes <span data-app-name>Excel</span> when it is done. So run it from an empty folder, with <span data-app-name>Excel</span> closed. Later versions use a temporary folder and leave an open <span data-app-name>Excel</span> alone.</p>
       </div>
       <pre class="cmd"><span class="p">PS&gt; </span>excel-vba check</pre>
       <div class="term" data-cast="check">
