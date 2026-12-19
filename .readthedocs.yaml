@@ -5,10 +5,9 @@ build:
   tools:
     python: "3.13"
   jobs:
+    # Custom HTML builds don't run the default Sphinx dependency installation.
+    install:
+      - python -m pip install -r website/handbook/requirements.txt
     build:
       html:
         - python website/handbook/build_rtd.py
-
-python:
-  install:
-    - requirements: website/handbook/requirements.txt
