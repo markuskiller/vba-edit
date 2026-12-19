@@ -1,0 +1,64 @@
+.sy-head-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: .6rem;
+}
+.sy-head-brand::before {
+  content: "";
+  width: 28px;
+  height: 28px;
+  background: url("favicon.png") center / contain no-repeat;
+}
+.vba-actions {
+  display: flex;
+  align-items: center;
+  gap: .8rem 1.4rem;
+  flex-wrap: wrap;
+  margin: 1.5rem 0 2rem;
+}
+.vba-actions a { font-weight: 600; font-size: .96rem; }
+.vba-actions a:first-child {
+  display: inline-flex;
+  gap: .7rem;
+  padding: .65rem 1.05rem;
+  align-items: center;
+  border-radius: .5rem;
+  background: #08734c;
+  color: #fff;
+  text-decoration: none;
+  line-height: 1.45;
+}
+.vba-actions a:first-child:hover { background: #045e3e; }
+.vba-actions a:first-child span { font-size: 1.1rem; line-height: 1; }
+.vba-edition {
+  display: flex;
+  align-items: center;
+  gap: .48rem;
+  font: 600 .77rem/1.4 system-ui, sans-serif;
+  color: var(--vba-accent);
+  margin-bottom: .8rem;
+}
+.vba-edition::before {
+  content: "";
+  width: .46rem;
+  height: .46rem;
+  background: currentColor;
+  border-radius: 50%;
+}
+.vba-edition.dev { color: #965a00; }
+html[data-theme="dark"] .vba-edition.dev, html.dark .vba-edition.dev { color: #ffc874; }
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]):not(.light) .vba-edition.dev { color: #ffc874; }
+}
+.vba-next { display: grid; gap: .6rem; margin-top: 1rem; }
+.vba-next a.card { padding: .9rem 1rem; border: 1px solid var(--vba-line); border-radius: .6rem; text-decoration: none; }
+.vba-next a.card:hover { background: var(--vba-fill); }
+.vba-next .card h3 { font-size: 1rem; margin: 0; }
+.vba-next .card p { margin: .3rem 0; font-size: .92rem; color: var(--color-foreground-primary, CanvasText); }
+.vba-next .card-cmd { font: .84rem var(--vba-mono); overflow-wrap: anywhere; }
+.vba-marks { margin: .4rem 0; }
+.vba-marks .badge + .badge { margin-left: .4em; }
+html { scroll-padding-bottom: 5rem; }
+@media screen and (max-width: 70rem) {
+  body { padding-bottom: 4.8rem; }
+}
