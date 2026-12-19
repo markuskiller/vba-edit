@@ -188,8 +188,8 @@
           </div>
         </div>
 
-        <h3 id="install-prerelease">Installing the 0.6.0 pre-release</h3>
-        <p>Features marked <span class="badge new">0.6</span> in this guide are in the pre-release 0.6.0a4, not yet in the stable 0.5.1. Pre-releases are published to TestPyPI, with executables on GitHub. None of the routes above picks one up by itself; how you get it depends on how you run the tool.</p>
+        <h3 id="install-prerelease">Installing 0.6.0rc1</h3>
+        <p>The release candidate 0.6.0rc1 includes the features marked <span class="badge new">0.6</span>. The stable release is 0.5.1. Select the candidate explicitly with one of the commands below. They look for vba-edit on TestPyPI and use PyPI for dependencies.</p>
         <div class="tabs">
           <div class="tablist" role="tablist" aria-label="Ways to get the pre-release">
             <button type="button">pip</button>
@@ -198,22 +198,22 @@
             <button type="button">Windows .exe</button>
           </div>
           <div class="tabpanel">
-            <p>Name the version, and TestPyPI as the first place to look:</p>
-            <pre class="cmd" data-fixed><span class="p">PS&gt; </span>pip install -i https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ vba-edit==0.6.0a4</pre>
+            <p>In an activated virtual environment, run the following command.</p>
+            <pre class="cmd" data-fixed><span class="p">PS&gt; </span>pip install --find-links https://test.pypi.org/simple/vba-edit/ vba-edit==0.6.0rc1</pre>
           </div>
           <div class="tabpanel">
-            <p>Into an environment managed by uv. One extra flag is needed because TestPyPI carries placeholder packages named like some dependencies:</p>
-            <pre class="cmd" data-fixed><span class="p">PS&gt; </span>uv pip install vba-edit==0.6.0a4 --index https://test.pypi.org/simple/ --default-index https://pypi.org/simple/ --index-strategy unsafe-best-match</pre>
+            <p>Use uv to install the candidate in your virtual environment.</p>
+            <pre class="cmd" data-fixed><span class="p">PS&gt; </span>uv pip install vba-edit==0.6.0rc1 --find-links https://test.pypi.org/simple/vba-edit/</pre>
           </div>
           <div class="tabpanel">
-            <p>Without installing: name the package and its version with <code data-fixed>--from</code>, and give both package indexes. The tool and its arguments come last.</p>
-            <pre class="cmd" data-fixed><span class="p">PS&gt; </span>uvx --from vba-edit==0.6.0a4 --index https://test.pypi.org/simple/ --default-index https://pypi.org/simple/ --index-strategy unsafe-best-match excel-vba --version</pre>
+            <p>Use <code data-fixed>--from</code> to select the candidate for this run. Replace <code data-fixed>--version</code> with the command you want to try.</p>
+            <pre class="cmd" data-fixed><span class="p">PS&gt; </span>uvx --from vba-edit==0.6.0rc1 --find-links https://test.pypi.org/simple/vba-edit/ excel-vba --version</pre>
           </div>
           <div class="tabpanel">
-            <p>Open the <a href="https://github.com/markuskiller/vba-edit/releases">releases page</a> and find the entry marked <em>Pre-release</em>; its <strong>Assets</strong> hold the four executables. The <em>latest release</em> link further up always leads to the stable version.</p>
+            <p>Download the executable for your application from the <strong>Assets</strong> of <a href="https://github.com/markuskiller/vba-edit/releases/tag/v0.6.0rc1">0.6.0rc1</a>. The <em>latest release</em> link further up always leads to the stable version.</p>
           </div>
         </div>
-        <p>Whichever route you take, <code>excel-vba --version</code> should report <code data-fixed>0.6.0a4</code> afterwards.</p>
+        <p>Whichever route you take, <code>excel-vba --version</code> should report <code data-fixed>0.6.0rc1</code> afterwards.</p>
       </section>
 
       <section id="trust">
@@ -1034,7 +1034,7 @@ exclude = [<span class="s">"Vendor_*"</span>, <span class="s">"JsonConverter"</s
 
       <section id="versions">
         <h2>Versions</h2>
-        <p>The stable release is <strong>0.5.1</strong>. This guide describes <strong>0.6.0</strong>, currently available as the pre-release 0.6.0a4. The full history is in the <a href="https://github.com/markuskiller/vba-edit/blob/dev/CHANGELOG.md">changelog</a>.</p>
+        <p>The stable release is <strong>0.5.1</strong>. This guide describes <strong>0.6.0</strong>, available as release candidate 0.6.0rc1. The full history is in the <a href="https://github.com/markuskiller/vba-edit/blob/v0.6.0rc1/CHANGELOG.md">changelog</a>.</p>
         <h3>New in 0.6.0</h3>
         <ul>
           <li><a href="#bidirectional">Bidirectional editing</a> (experimental), with the focus-loss trigger contributed by @russ-who.</li>
@@ -1047,7 +1047,7 @@ exclude = [<span class="s">"Vendor_*"</span>, <span class="s">"JsonConverter"</s
           <li>Python 3.11 is the minimum; Python 3.15 is supported.</li>
         </ul>
         <h3 id="after-a4">Fixed after 0.6.0a4</h3>
-        <p>These fixes are in the development branch and will be part of the next pre-release. Where this guide says "after 0.6.0a4", it means them.</p>
+        <p>These fixes are included in 0.6.0rc1. Where this guide says "after 0.6.0a4", it means them.</p>
         <ul>
           <li>The <a href="#references"><code data-fixed>references</code></a> commands and <code data-fixed>--with-references</code> work with Access.</li>
           <li>A <code data-fixed>references</code> command no longer closes a document that was already open.</li>
@@ -1104,7 +1104,7 @@ exclude = [<span class="s">"Vendor_*"</span>, <span class="s">"JsonConverter"</s
       <a href="index.html">Home</a>
       <a href="quickstart.html">Quickstart</a>
       <a href="https://github.com/markuskiller/vba-edit">GitHub</a>
-      <a href="https://github.com/markuskiller/vba-edit/blob/dev/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/markuskiller/vba-edit/blob/v0.6.0rc1/CHANGELOG.md">Changelog</a>
       <a href="https://github.com/markuskiller/vba-edit/issues">Issues</a>
     </nav>
   </div>

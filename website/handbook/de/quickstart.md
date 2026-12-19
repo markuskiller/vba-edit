@@ -38,7 +38,7 @@ Du brauchst Windows und eine Desktopversion von Microsoft Office. Wähle, wie du
 ~~~{raw} html
 <div class="callout">
 <p class="callout-title">Stabile Version oder Vorabversion?</p>
-<p>Mit allen drei Varianten erhältst du die stabile Version 0.5.1. Damit kannst du alle Schritte in diesem Schnelleinstieg ausführen. Im Handbuch sind die wenigen Funktionen gekennzeichnet, die die Vorabversion von 0.6.0 erfordern. Dort erfährst du auch, <a href="install.html#install-prerelease">wie du sie installierst</a>.</p>
+<p>Mit allen drei Varianten erhältst du die stabile Version 0.5.1. Damit kannst du alle Schritte in diesem Schnelleinstieg ausführen. Im Handbuch sind die wenigen Funktionen gekennzeichnet, die den Release Candidate 0.6.0rc1 erfordern. Dort erfährst du auch, <a href="install.html#install-prerelease">wie du ihn installierst</a>.</p>
 </div>
 ~~~
 

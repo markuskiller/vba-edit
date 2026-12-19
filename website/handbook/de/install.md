@@ -37,10 +37,10 @@
 ~~~
 
 (install-prerelease)=
-## Vorabversion von 0.6.0 installieren
+## 0.6.0rc1 installieren
 
 ~~~{raw} html
-<p>Die in diesem Handbuch mit <span class="badge new">0.6</span> gekennzeichneten Funktionen gibt es in der Vorabversion 0.6.0a4. In der stabilen Version 0.5.1 fehlen sie noch. Vorabversionen erscheinen auf TestPyPI, die ausführbaren Dateien auf GitHub. Um die Vorabversion zu erhalten, musst du sie ausdrücklich auswählen. Wie das geht, hängt davon ab, wie du vba-edit startest.</p>
+<p>Der Release Candidate 0.6.0rc1 enthält die mit <span class="badge new">0.6</span> markierten Funktionen. Die stabile Version ist 0.5.1. Mit den folgenden Befehlen beziehst du vba-edit von TestPyPI und die Abhängigkeiten von PyPI.</p>
 ~~~
 
 ~~~{raw} html
@@ -52,23 +52,23 @@
 <button type="button">Windows .exe</button>
 </div>
 <div class="tabpanel">
-<p>Gib die Versionsnummer an und lege TestPyPI als ersten Paketindex fest.</p>
-<pre class="cmd" data-fixed=""><span class="p">PS&gt; </span>pip install -i https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ vba-edit==0.6.0a4</pre>
+<p>Führe diesen Befehl in einer aktivierten virtuellen Umgebung aus.</p>
+<pre class="cmd" data-fixed=""><span class="p">PS&gt; </span>pip install --find-links https://test.pypi.org/simple/vba-edit/ vba-edit==0.6.0rc1</pre>
 </div>
 <div class="tabpanel">
-<p>So installierst du die Vorabversion in einer von uv verwalteten Umgebung. Du brauchst eine zusätzliche Option, weil auf TestPyPI einige Platzhalterpakete dieselben Namen tragen wie benötigte Pakete.</p>
-<pre class="cmd" data-fixed=""><span class="p">PS&gt; </span>uv pip install vba-edit==0.6.0a4 --index https://test.pypi.org/simple/ --default-index https://pypi.org/simple/ --index-strategy unsafe-best-match</pre>
+<p>Installiere die Vorabversion mit uv in deiner virtuellen Umgebung.</p>
+<pre class="cmd" data-fixed=""><span class="p">PS&gt; </span>uv pip install vba-edit==0.6.0rc1 --find-links https://test.pypi.org/simple/vba-edit/</pre>
 </div>
 <div class="tabpanel">
-<p>Zum Starten ohne Installation gibst du mit <code data-fixed="">--from</code> das Paket und die Version an. Führe beide Paketindizes auf. Am Schluss folgen das Werkzeug und seine Argumente.</p>
-<pre class="cmd" data-fixed=""><span class="p">PS&gt; </span>uvx --from vba-edit==0.6.0a4 --index https://test.pypi.org/simple/ --default-index https://pypi.org/simple/ --index-strategy unsafe-best-match excel-vba --version</pre>
+<p>Mit <code data-fixed="">--from</code> wählst du die Vorabversion für diesen Aufruf. Ersetze <code data-fixed="">--version</code> durch den Befehl, den du ausprobieren möchtest.</p>
+<pre class="cmd" data-fixed=""><span class="p">PS&gt; </span>uvx --from vba-edit==0.6.0rc1 --find-links https://test.pypi.org/simple/vba-edit/ excel-vba --version</pre>
 </div>
 <div class="tabpanel">
-<p>Öffne die <a href="https://github.com/markuskiller/vba-edit/releases">Release-Seite</a> und suche den Eintrag mit der Kennzeichnung <em>Pre-release</em>. Unter <strong>Assets</strong> findest du die vier ausführbaren Dateien. Der Link zur <em>neuesten Version</em> weiter oben führt immer zur stabilen Version.</p>
+<p>Lade unter <strong>Assets</strong> der <a href="https://github.com/markuskiller/vba-edit/releases/tag/v0.6.0rc1">Version 0.6.0rc1</a> die ausführbare Datei für deine Anwendung herunter. Der Link zur <em>neuesten Version</em> weiter oben führt immer zur stabilen Version.</p>
 </div>
 </div>
 ~~~
 
 ~~~{raw} html
-<p>Bei allen Varianten sollte <code>excel-vba --version</code> anschliessend die Versionsnummer <code data-fixed="">0.6.0a4</code> anzeigen.</p>
+<p>Bei allen Varianten sollte <code>excel-vba --version</code> anschliessend die Versionsnummer <code data-fixed="">0.6.0rc1</code> anzeigen.</p>
 ~~~
