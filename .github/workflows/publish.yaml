@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to publish satellite packages for (for example: 0.5.1)"
+        description: "Repair wrappers for a stable vba-edit version already on PyPI (e.g. 0.6.0)"
         required: true
         type: string
 
@@ -27,12 +27,18 @@ jobs:
     uses: ./.github/workflows/test.yaml
 
   publish:
+    if: github.event_name == 'release' && github.event.action == 'published' && github.ref_type == 'tag'
     needs: [lint, test]
     runs-on: ubuntu-latest
 
     steps:
     - name: Check out code
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ github.sha }}
+
+    - name: Validate release before building packages
+      run: python .github/scripts/check_release.py
 
     - name: Install uv
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -47,20 +53,20 @@ jobs:
       run: uv run --with pip-audit pip-audit
 
     - name: Publish to Test PyPI
-      if: startsWith(github.ref, 'refs/tags/v') && github.event.release.prerelease
+      if: github.event.release.prerelease == true
       uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
       with:
         repository-url: https://test.pypi.org/legacy/
         attestations: true
 
     - name: Publish to PyPI
-      if: startsWith(github.ref, 'refs/tags/v') && !github.event.release.prerelease
+      if: github.event.release.prerelease == false
       uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
       with:
         attestations: true
 
   publish-satellites:
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' && github.event.action == 'published' && github.ref_type == 'tag'
     needs: [publish]
     runs-on: ubuntu-latest
     env:
@@ -70,6 +76,8 @@ jobs:
     steps:
     - name: Check out code
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ github.sha }}
 
     - name: Install uv
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -107,7 +115,7 @@ jobs:
       run: uv run --with twine twine check satellite-dist/*
 
     - name: Publish satellites to Test PyPI
-      if: startsWith(github.ref, 'refs/tags/v') && github.event.release.prerelease
+      if: github.event.release.prerelease == true
       uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
       with:
         repository-url: https://test.pypi.org/legacy/
@@ -115,14 +123,29 @@ jobs:
         attestations: true
 
     - name: Publish satellites to PyPI
-      if: startsWith(github.ref, 'refs/tags/v') && !github.event.release.prerelease
+      if: github.event.release.prerelease == false
       uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
       with:
         packages-dir: satellite-dist/
         attestations: true
 
+  # A single moving docs branch keeps both translations on the same pre-release.
+  prerelease-handbook:
+    needs: publish-satellites
+    if: github.event_name == 'release' && github.event.action == 'published' && github.event.release.prerelease
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - name: Check out the published commit
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ github.sha }}
+    - name: Advance the Read the Docs prerelease branch without force
+      run: git push origin HEAD:refs/heads/prerelease
+
   publish-satellites-manual:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'
     runs-on: ubuntu-latest
     env:
       SATELLITE_PKGS: "excel-vba word-vba powerpoint-vba access-vba"
@@ -131,6 +154,11 @@ jobs:
     steps:
     - name: Check out code
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ github.sha }}
+
+    - name: Validate release before building packages
+      run: python .github/scripts/check_release.py
 
     - name: Install uv
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -171,4 +199,3 @@ jobs:
       with:
         packages-dir: satellite-dist/
         attestations: true
-

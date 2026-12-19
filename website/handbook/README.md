@@ -4,7 +4,7 @@ Read the Docs Community builds a single edition from the selected commit. GitHub
 the same build and saves a separate two-edition preview for reviewers. Neither build needs Office,
 the vba-edit package, a deployment token or Cloudflare.
 
-## First build on dev
+## Project setup
 
 1. Merge the handbook changes into `dev` after **Check handbook** passes. Leave GitHub's default
    branch unchanged.
@@ -12,11 +12,10 @@ the vba-edit package, a deployment token or Cloudflare.
    access to `markuskiller/vba-edit`. Sign in to [Read the Docs](https://app.readthedocs.org/) with GitHub.
 3. In **Projects → Add project**, select the repository. Use `vba-edit` if available, English and
    versioned URLs. Keep the configuration path at the repository root, `.readthedocs.yaml`.
-4. Set **Default branch** to `dev`. Use `latest` as the initial **Default version**. If the import
-   first built `main`, save the settings and rebuild `latest`. Confirm that the build log shows the
-   expected commit from `dev`. The GitHub integration handles subsequent pushes.
+4. Set **Default branch** to `dev` and **Default version** to `stable`. Configure the
+   automation rules below in both projects before pushing changes.
 5. Under **Settings → Addons**, enable the bottom-right flyout and search.
-6. Follow **View docs** for `latest`. Verify the styles, sidebar, search, and one native version menu.
+6. Follow **View docs** for `stable`. Verify the styles, sidebar, search, and one native version menu.
    Check the Word and .exe command in `quickstart.html?app=word&run=exe#edit`, copy it, switch back to
    uvx, then replay an Excel recording. Check version switching once a second edition is active.
 
@@ -82,22 +81,34 @@ The preview writes to `build/handbook/html/` and runs independently of Read the 
 
 ## Publishing a release
 
-Keep **Default branch** set to `dev` in both projects so `latest` continues to track development.
-Leave the documentation-only branch `0.5.1` active and visible for the
-[English](https://vba-edit.readthedocs.io/en/0.5.1/) and
-[German](https://vba-edit.readthedocs.io/de/0.5.1/) archives. The original `v0.5.1` tag predates
-the Read the Docs configuration and must stay unchanged.
+Normal pushes and pull requests can run the local handbook checks in GitHub Actions.
+They do not publish documentation. Keep these enabled rules under **Settings → Automation
+rules** in both `vba-edit` and `vba-edit-de`. Use custom matches and leave webhook filters empty.
 
-1. Update the English and German installation instructions and release notes together. For a
-   candidate, use the exact TestPyPI version and keep the stable handbook as the default.
-2. After publishing a final release, activate its tag in **Versions → Add version** in both
-   projects. For 0.6.0, keep `v0.6.0` visible and link the release notes to the pinned
-   [English](https://vba-edit.readthedocs.io/en/v0.6.0/) and
-   [German](https://vba-edit.readthedocs.io/de/v0.6.0/) editions.
-3. Activate or rebuild `stable` in both projects. Check that the tag and `stable` builds use
-   the release commit. Test both `/en/stable/` and `/de/stable/`, including the Quickstart.
-   Confirm the page displays the new version and the browser stays on the `stable` URL.
-4. Once both languages pass, remove the temporary `/en/stable/*` and `/de/stable/*` redirects
-   to 0.5.1 under **Settings → Redirects**. Switch **Default version** from `0.5.1` to `stable`
-   in both projects. Check the site root, language links and version picker. Deactivate the
-   superseded candidate in both projects and retain its Git tag.
+| Version type | Pattern | Action |
+| --- | --- | --- |
+| Tag | `^v[0-9]+\.[0-9]+\.[0-9]+$` | Trigger build for version |
+| Branch | `^prerelease$` | Activate version |
+| Branch | `^prerelease$` | Trigger build for version |
+
+The build rules exclude unmatched webhooks. Keep `latest` on its last build. Keep `stable`
+as the default and leave the separate `0.5.1` archive active in both languages.
+
+### Rolling pre-release
+
+1. Update the core and all four wrappers, both language versions of the handbook and the
+   single **Unreleased** changelog section. Wait for the checks on `dev`.
+2. Publish a GitHub **pre-release** with a new tag such as `v0.6.1a1` targeting the current
+   `dev` commit. A draft, a branch push or a tag alone cannot publish a pre-release.
+3. The publish workflow verifies the tag, package version and branch, uploads the core and
+   wrappers to TestPyPI, then fast-forwards the `prerelease` branch to the same commit.
+   Never push to `prerelease` by hand.
+4. Check the matching version in `/en/prerelease/` and `/de/prerelease/`. Both translations
+   share one rolling entry in the picker. Keep old Git tags and retire superseded GitHub
+   pre-release listings. Do not activate individual alpha, beta or RC tags on Read the Docs.
+
+### Stable release
+
+Publish the final version from `main` with a stable tag. Verify both `stable` builds and
+activate the numbered tag in both projects. Deactivate the rolling pre-release version
+once the stable handbook is live. Keep the older stable archives available.

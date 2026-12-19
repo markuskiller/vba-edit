@@ -4,6 +4,7 @@ import argparse
 import os
 import re
 import tempfile
+import tomllib
 from pathlib import Path
 
 from preview import HERE, PUBLIC, build_edition, check, load, prepare, raw
@@ -48,6 +49,9 @@ def main():
     version = os.environ.get("READTHEDOCS_VERSION", "latest")
     # The public alias may be "stable". Display the version from the actual Git tag.
     ref = os.environ.get("READTHEDOCS_GIT_IDENTIFIER", "dev")
+    if ref == "prerelease":
+        # This branch is advanced to the tagged commit only after both TestPyPI uploads.
+        ref = tomllib.loads((HERE.parents[1] / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
     tag = re.fullmatch(r"v?(\d+\.\d+\.\d+(?:(?:a|b|rc)\d+)?)", ref)
     edition = tag[1] if tag else "dev"
     dest = Path(os.environ["READTHEDOCS_OUTPUT"]) / "html"
