@@ -1,4 +1,4 @@
-# <picture><source media="(prefers-reduced-motion: no-preference)" srcset="website/handbook/_static/vba-edit.gif"><img src="https://raw.githubusercontent.com/markuskiller/vba-edit/main/website/public/favicon.png" width="48" height="48" align="middle" alt=""></picture> vba-edit
+# <picture><source media="(prefers-reduced-motion: no-preference)" srcset="https://raw.githubusercontent.com/markuskiller/vba-edit/1db07793f8e6e80a374b82571fb21d02342eb9f2/website/handbook/_static/vba-edit.gif"><img src="https://raw.githubusercontent.com/markuskiller/vba-edit/1db07793f8e6e80a374b82571fb21d02342eb9f2/website/public/favicon.png" width="48" height="48" align="middle" alt=""></picture> vba-edit
 
 [![PyPI](https://img.shields.io/pypi/v/vba-edit.svg)](https://pypi.org/project/vba-edit/)
 [![Python versions](https://img.shields.io/pypi/pyversions/vba-edit.svg)](https://pypi.org/project/vba-edit/)
@@ -10,9 +10,9 @@
 
 <a href="https://vba-edit.readthedocs.io/en/stable/#an-excel-session">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="website/public/assets/img/excel-edit.png">
-    <source media="(prefers-reduced-motion: no-preference)" srcset="website/public/assets/img/excel-edit.gif">
-    <img src="https://raw.githubusercontent.com/markuskiller/vba-edit/dev/website/public/assets/img/excel-edit.gif" width="760" alt="Excel terminal session updating Reporting.bas and adding Forecast.bas to Budget.xlsm on save">
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/markuskiller/vba-edit/1db07793f8e6e80a374b82571fb21d02342eb9f2/website/public/assets/img/excel-edit.png">
+    <source media="(prefers-reduced-motion: no-preference)" srcset="https://raw.githubusercontent.com/markuskiller/vba-edit/1db07793f8e6e80a374b82571fb21d02342eb9f2/website/public/assets/img/excel-edit.gif">
+    <img src="https://raw.githubusercontent.com/markuskiller/vba-edit/1db07793f8e6e80a374b82571fb21d02342eb9f2/website/public/assets/img/excel-edit.gif" width="760" alt="Excel terminal session updating Reporting.bas and adding Forecast.bas to Budget.xlsm on save">
   </picture>
 </a>
 
@@ -76,10 +76,10 @@ By default, [`edit`](https://vba-edit.readthedocs.io/en/stable/edit.html) sends 
 
 Run `uvx excel-vba config-gen` to open the [Config Generator](https://vba-edit.readthedocs.io/en/stable/config-gen.html). Choose your workbook, source folder, header mode and module filters. The **TOML Preview** updates as you go.
 
-<a href="https://raw.githubusercontent.com/markuskiller/vba-edit/dev/website/public/assets/img/config-gen.png">
+<a href="https://raw.githubusercontent.com/markuskiller/vba-edit/1db07793f8e6e80a374b82571fb21d02342eb9f2/website/public/assets/img/config-gen.png">
   <picture>
-    <source srcset="website/public/assets/img/config-gen.png">
-    <img src="https://raw.githubusercontent.com/markuskiller/vba-edit/dev/website/public/assets/img/config-gen.png" width="760" alt="Excel Config Generator for Budget.xlsm showing embedded headers, module filters and the resulting TOML preview">
+    <source srcset="https://raw.githubusercontent.com/markuskiller/vba-edit/1db07793f8e6e80a374b82571fb21d02342eb9f2/website/public/assets/img/config-gen.png">
+    <img src="https://raw.githubusercontent.com/markuskiller/vba-edit/1db07793f8e6e80a374b82571fb21d02342eb9f2/website/public/assets/img/config-gen.png" width="760" alt="Excel Config Generator for Budget.xlsm showing embedded headers, module filters and the resulting TOML preview">
   </picture>
 </a>
 

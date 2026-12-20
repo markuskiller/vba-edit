@@ -4,6 +4,7 @@ import atexit
 import os
 import subprocess
 import time
+from functools import cache
 from pathlib import Path
 from typing import List, Optional
 
@@ -11,6 +12,7 @@ import pytest
 import pythoncom
 import win32com.client
 
+from tests import office_processes
 from vba_edit.exceptions import VBAError
 from vba_edit.office_vba import OFFICE_MACRO_EXTENSIONS, SUPPORTED_APPS
 
@@ -20,97 +22,19 @@ _initialized = False
 
 
 def check_office_apps_are_safe_to_use():
-    """Check if Office applications (Excel, Word, PowerPoint) are running.
-
-    Even apps running with 0 open documents are considered unsafe because:
-    1. Tests will create documents in these apps
-    2. Those documents might not get cleaned up properly
-    3. Tests may close documents that are open in these apps
-
-    The cleanup fixtures in tests/conftest.py only force-close Office processes
-    that were started during the test session.
-
-    Returns:
-        tuple: (is_safe: bool, message: str) - whether it's safe to proceed and a message
-    """
-    # Check if override is set
+    """Check for running Office applications without touching their COM objects."""
     if os.environ.get("PYTEST_ALLOW_OFFICE_FORCE_QUIT") == "1":
         return True, "Safety check overridden by PYTEST_ALLOW_OFFICE_FORCE_QUIT=1"
 
-    running_apps = []
-    app_documents = {}
-
-    # Check Excel
     try:
-        app = win32com.client.GetObject(Class="Excel.Application")
-        count = app.Workbooks.Count
-        running_apps.append("Excel")
-        app_documents["Excel"] = count
-    except pythoncom.com_error:
-        pass  # Not running - safe
-    except Exception:
-        pass  # Can't check - proceed
+        running = office_processes.running_office_pids()
+    except Exception as exc:
+        return False, f"Could not check running Office applications: {exc}"
 
-    # Check Word
-    try:
-        app = win32com.client.GetObject(Class="Word.Application")
-        count = app.Documents.Count
-        running_apps.append("Word")
-        app_documents["Word"] = count
-    except pythoncom.com_error:
-        pass  # Not running - safe
-    except Exception:
-        pass  # Can't check - proceed
-
-    # Check PowerPoint
-    try:
-        app = win32com.client.GetObject(Class="PowerPoint.Application")
-        count = app.Presentations.Count
-        running_apps.append("PowerPoint")
-        app_documents["PowerPoint"] = count
-    except pythoncom.com_error:
-        pass  # Not running - safe
-    except Exception:
-        pass  # Can't check - proceed
-
-    # If any Office apps are running, it's unsafe (even with 0 documents)
-    if running_apps:
-        message = f"\n{'=' * 70}\n⚠️  WARNING: Office applications are running!\n{'=' * 70}\n"
-        for app_name in running_apps:
-            doc_count = app_documents.get(app_name, 0)
-            if doc_count > 0:
-                message += f"  • {app_name} is running with {doc_count} open document(s)\n"
-            else:
-                message += f"  • {app_name} is running (no documents currently open)\n"
-        message += (
-            f"\n⚠️  Even apps with 0 documents are unsafe because:\n"
-            f"   - Tests will create documents in these running apps\n"
-            f"   - Those test documents might not get cleaned up\n"
-            f"   - Tests may close documents that are open in these apps\n\n"
-            f"The test cleanup only force-quits Office apps that the tests started,\n"
-            f"but these integration tests attach to apps that are already running,\n"
-            f"which could cause DATA LOSS if you have unsaved work.\n\n"
-            f"To run these tests safely:\n"
-            f"  1. Save all your Office documents\n"
-            f"  2. Close ALL Office windows completely (Excel, Word, PowerPoint)\n"
-            f"  3. Make sure no Office apps are in the taskbar\n"
-            f"  4. Run the tests again\n\n"
-            f"To override this check:\n"
-            f"  Set environment variable: PYTEST_ALLOW_OFFICE_FORCE_QUIT=1\n"
-            f"{'=' * 70}\n"
-        )
-        return False, message
-
-    return True, "All Office applications are closed (safe to run tests)"
-
-
-def check_excel_is_safe_to_use():
-    """Legacy function for Excel-specific checks. Calls the comprehensive check.
-
-    Returns:
-        tuple: (is_safe: bool, message: str) - whether it's safe to proceed and a message
-    """
-    return check_office_apps_are_safe_to_use()
+    if running:
+        apps = ", ".join(sorted(set(running.values())))
+        return False, f"Office is running ({apps}). Save your work and close all Office windows first."
+    return True, "Office applications are closed."
 
 
 def get_or_create_app(app_name: str):
@@ -148,7 +72,7 @@ def get_or_create_app(app_name: str):
         pythoncom.CoInitialize()
 
         # Create application instance
-        app = win32com.client.Dispatch(app_configs[app_type])
+        app = win32com.client.DispatchEx(app_configs[app_type])
 
         # Wait for application to be ready
         _wait_for_app_ready(app, app_type)
@@ -197,7 +121,9 @@ def _configure_app(app, app_type):
         properties.extend(
             [
                 ("ScreenUpdating", True),
-                ("EnableEvents", True),
+                # A test module can contain Workbook_BeforeClose or BeforeSave
+                # with a MsgBox. DisplayAlerts alone cannot suppress VBA prompts.
+                ("EnableEvents", False),
             ]
         )
     elif app_type == "word":
@@ -206,18 +132,6 @@ def _configure_app(app, app_type):
                 ("ShowAnimation", False),
             ]
         )
-    elif app_type == "access":
-        # Access-specific configuration
-        # Note: DoCmd.SetWarnings only works after a database is open,
-        # so it's called in ReferenceDocuments.__enter__ instead
-
-        # Try to set AutomationSecurity to disable macro warnings
-        try:
-            # msoAutomationSecurityLow = 1
-            app.AutomationSecurity = 1
-            print("Set Access AutomationSecurity to Low for testing")
-        except Exception as e:
-            print(f"Warning: Could not set Access AutomationSecurity: {e}")
 
     # Set properties with retry logic
     for prop_name, prop_value in properties:
@@ -232,52 +146,43 @@ def _configure_app(app, app_type):
                     time.sleep(0.1)
 
 
-def cleanup_all_apps():
-    """Clean up all application instances."""
-    global _app_instances
+_COLLECTIONS = {"excel": "Workbooks", "word": "Documents", "powerpoint": "Presentations"}
 
+
+def cleanup_all_apps():
+    """Quit cached test instances only when they have no open documents."""
     for app_type, app in _app_instances.items():
         try:
-            print(f"Closing {app_type} at end of test session...")
-
-            # Close all documents first
-            _close_all_documents(app, app_type)
-
-            # Quit the application
-            app.Quit()
-            print(f"Successfully closed {app_type}")
-
+            if app_type == "access":
+                empty = app.CurrentDb() is None
+            else:
+                empty = getattr(app, _COLLECTIONS[app_type]).Count == 0
+            if empty:
+                app.Quit()
+            else:
+                app.DisplayAlerts = True
+                if app_type == "excel":
+                    app.EnableEvents = True
+                print(f"Leaving {app_type} open because it still has documents")
         except Exception as e:
             print(f"Warning: Could not quit {app_type}: {e}")
-
     _app_instances.clear()
 
 
-def _close_all_documents(app, app_type):
-    """Close all open documents for an application."""
-    try:
-        if app_type == "excel":
-            while app.Workbooks.Count > 0:
-                app.Workbooks(1).Close(SaveChanges=False)
-        elif app_type == "word":
-            while app.Documents.Count > 0:
-                app.Documents(1).Close(SaveChanges=False)
-        elif app_type == "powerpoint":
-            while app.Presentations.Count > 0:
-                app.Presentations(1).Close()
-        elif app_type == "access":
-            # Access handles this differently
-            try:
-                app.CloseCurrentDatabase()
-            except Exception:
-                pass
-    except Exception as e:
-        print(f"Warning: Could not close all documents for {app_type}: {e}")
-
-
-def force_cleanup_apps():
-    """Force cleanup - useful for manual cleanup during development."""
-    cleanup_all_apps()
+def _close_test_document(app, app_type, path):
+    """Close a test document left open by a CLI command, never unrelated documents."""
+    if app_type == "access":
+        db = app.CurrentDb()
+        if db and Path(db.Name) == path:
+            app.CloseCurrentDatabase()
+        return
+    for doc in getattr(app, _COLLECTIONS[app_type]):
+        if Path(doc.FullName) == path:
+            if app_type == "powerpoint":
+                doc.Close()
+            else:
+                doc.Close(SaveChanges=False)
+            return
 
 
 class ReferenceDocuments:
@@ -322,11 +227,6 @@ class ReferenceDocuments:
             # Access handles document creation differently (must provide path upfront)
             if self.app_type == "access":
                 print(f"Creating new {self.app_type} document...")
-                # Close any existing database first
-                try:
-                    self.app.CloseCurrentDatabase()
-                except Exception:
-                    pass  # Ignore if no database is open
                 config["doc_method"](self.app, self.path)
                 # Access doesn't return a document object, we work with CurrentDb
                 self.doc = None
@@ -398,14 +298,17 @@ class ReferenceDocuments:
         """Clean up resources."""
         if hasattr(self, "doc") and self.doc:
             try:
-                self.doc.Close(False)
+                if self.app_type == "powerpoint":
+                    self.doc.Close()
+                else:
+                    self.doc.Close(SaveChanges=False)
             except Exception:
                 pass
             self.doc = None
         elif self.app_type == "access" and hasattr(self, "app") and self.app:
             # Access doesn't have a doc object, close the database directly
             try:
-                self.app.CloseCurrentDatabase()
+                _close_test_document(self.app, self.app_type, self.path)
             except Exception:
                 pass
 
@@ -429,6 +332,7 @@ def temp_office_doc(tmp_path, vba_app, request):
 
     # Now yield the path to the closed document
     yield doc_path
+    _close_test_document(_app_instances[vba_app], vba_app, doc_path)
 
 
 class CLITester:
@@ -456,7 +360,7 @@ class CLITester:
         cmd = [self.command] + args
         return subprocess.run(
             cmd,
-            input=input_text.encode() if input_text else None,
+            input=input_text,
             capture_output=True,
             text=True,
             timeout=10,  # 10 second timeout to prevent CI/CD hangs
@@ -471,9 +375,7 @@ class CLITester:
         """
         result = self.run(args)
         full_output = result.stdout + result.stderr
-        # Consider success if either return code is 0 or it's an empty VBA project
-        success = result.returncode == 0 or "No VBA components found" in full_output
-        assert success, f"Command failed with output: {full_output}"
+        assert result.returncode == 0, f"Command failed with output: {full_output}"
         if expected_output:
             assert expected_output in full_output, f"Expected '{expected_output}' in output"
 
@@ -498,6 +400,7 @@ def get_installed_apps(selected_apps=None) -> List[str]:
     return [app for app in selected_apps if app in SUPPORTED_APPS and _check_app_available(app)]
 
 
+@cache
 def _check_app_available(app_name: str) -> bool:
     """Check if an Office app is available without using COM.
 

@@ -1,8 +1,6 @@
 """Tests for common CLI utilities."""
 
 import argparse
-import sys
-from io import StringIO
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
 
@@ -216,11 +214,8 @@ class TestHandleExportWithWarnings:
         # Should only call export_vba once (no retry for unknown types)
         assert mock_handler.export_vba.call_count == 1
 
-    def test_output_messages_for_existing_files(self):
+    def test_output_messages_for_existing_files(self, capsys):
         """Test that appropriate messages are printed for existing_files warning."""
-        from io import StringIO
-        from vba_edit.console import console
-
         mock_handler = Mock()
 
         warning = VBAExportWarning(
@@ -228,29 +223,18 @@ class TestHandleExportWithWarnings:
         )
         mock_handler.export_vba = Mock(side_effect=[warning, None])
 
-        # Capture console output
-        buffer = StringIO()
-        original_file = console.file
-        console.file = buffer
+        with patch("vba_edit.cli_common.confirm_action", return_value=True):
+            handle_export_with_warnings(
+                mock_handler, save_metadata=False, overwrite=True, interactive=True, force_overwrite=False
+            )
 
-        try:
-            with patch("vba_edit.cli_common.confirm_action", return_value=True):
-                handle_export_with_warnings(
-                    mock_handler, save_metadata=False, overwrite=True, interactive=True, force_overwrite=False
-                )
-        finally:
-            console.file = original_file
-
-        output = buffer.getvalue()
+        output = capsys.readouterr().out
         assert "⚠" in output  # warning symbol
         assert "3" in output  # file count
         assert "existing VBA file" in output
 
-    def test_output_messages_for_header_mode_change(self):
+    def test_output_messages_for_header_mode_change(self, capsys):
         """Test that appropriate messages are printed for header_mode_changed warning."""
-        from io import StringIO
-        from vba_edit.console import console
-
         mock_handler = Mock()
 
         warning = VBAExportWarning(
@@ -258,50 +242,31 @@ class TestHandleExportWithWarnings:
         )
         mock_handler.export_vba = Mock(side_effect=[warning, None])
 
-        # Capture console output
-        buffer = StringIO()
-        original_file = console.file
-        console.file = buffer
+        with patch("vba_edit.cli_common.confirm_action", return_value=True):
+            handle_export_with_warnings(
+                mock_handler, save_metadata=True, overwrite=True, interactive=True, force_overwrite=False
+            )
 
-        try:
-            with patch("vba_edit.cli_common.confirm_action", return_value=True):
-                handle_export_with_warnings(
-                    mock_handler, save_metadata=True, overwrite=True, interactive=True, force_overwrite=False
-                )
-        finally:
-            console.file = original_file
-
-        output = buffer.getvalue()
+        output = capsys.readouterr().out
         assert "⚠" in output  # warning symbol
         assert "Header storage mode" in output
         assert "separate header files" in output
         assert "inline headers" in output
 
-    def test_cancellation_message_printed(self):
+    def test_cancellation_message_printed(self, capsys):
         """Test that cancellation message is printed when user cancels."""
-        from io import StringIO
-        from vba_edit.console import console
-
         mock_handler = Mock()
 
         warning = VBAExportWarning("existing_files", {"file_count": 1})
         mock_handler.export_vba = Mock(side_effect=warning)
 
-        # Capture console output
-        buffer = StringIO()
-        original_file = console.file
-        console.file = buffer
+        with patch("vba_edit.cli_common.confirm_action", return_value=False):
+            with pytest.raises(SystemExit):
+                handle_export_with_warnings(
+                    mock_handler, save_metadata=False, overwrite=True, interactive=True, force_overwrite=False
+                )
 
-        try:
-            with patch("vba_edit.cli_common.confirm_action", return_value=False):
-                with pytest.raises(SystemExit):
-                    handle_export_with_warnings(
-                        mock_handler, save_metadata=False, overwrite=True, interactive=True, force_overwrite=False
-                    )
-        finally:
-            console.file = original_file
-
-        output = buffer.getvalue().lower()
+        output = capsys.readouterr().out.lower()
         assert "cancelled" in output
 
 
@@ -331,35 +296,16 @@ class TestHeaderMutexConfigOverride:
         """CLI header flag must not conflict with the opposite flag set in config."""
         from vba_edit.office_cli import OfficeVBACLI
         from vba_edit.cli_common import validate_header_options
-        import sys
 
         cfg = self._make_config_toml(tmp_path, config_key)
-        doc = tmp_path / "test.docm"
-        doc.touch()
-
         cli = OfficeVBACLI("word")
         parser = cli.create_cli_parser()
+        argv = ["export", "--conf", str(cfg), cli_flag]
+        pre_args, _ = parser.parse_known_args(argv)
+        _, failed = cli._load_cli_config(parser, pre_args)
+        assert not failed
 
-        # Simulate: user passes cli_flag on the command line together with --conf
-        argv = ["export", "--file", str(doc), "--conf", str(cfg), cli_flag]
-        with patch.object(sys, "argv", ["word-vba"] + argv):
-            pre_args, _ = parser.parse_known_args(argv)
-            from vba_edit.cli_common import load_config_file
-
-            config = load_config_file(str(cfg))
-            subparser = cli._get_subparser(parser, "export")
-            target_parser = subparser or parser
-            config_defaults = cli._get_config_defaults(target_parser, config)
-
-            # Apply the guard (the fix under test)
-            if config_defaults:
-                if getattr(pre_args, "save_headers", False):
-                    config_defaults.pop("in_file_headers", None)
-                if getattr(pre_args, "in_file_headers", False):
-                    config_defaults.pop("save_headers", None)
-                target_parser.set_defaults(**config_defaults)
-
-            args = parser.parse_args(argv)
-
-        # Must not raise — the conflicting config default was suppressed
+        args = parser.parse_args(argv)
+        assert args.save_headers is (cli_flag == "--save-headers")
+        assert args.in_file_headers is (cli_flag == "--in-file-headers")
         validate_header_options(args)

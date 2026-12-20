@@ -17,7 +17,7 @@
 ~~~
 
 ~~~{raw} html
-<p>Als Muster kannst du einen Namen oder einen Ausdruck mit den üblichen Platzhaltern der Shell (<code data-fixed="">*</code>, <code data-fixed="">?</code>) angeben. vba-edit vergleicht das Muster mit dem Modulnamen (<code data-fixed="">Module1</code>), dem Dateinamen (<code data-fixed="">Helpers_*.cls</code>) und dem Pfad relativ zum VBA-Ordner (<code data-fixed="">Utils/*</code>). Gross- und Kleinschreibung spielen dabei keine Rolle.</p>
+<p>Muster ohne Schrägstrich beziehen sich auf Modulnamen (<code data-fixed="">Module1</code>) und Dateinamen (<code data-fixed="">Helpers_*.cls</code>). Muster mit Schrägstrich (<code data-fixed="">Utils/*</code>) beziehen sich auf den Pfad relativ zum VBA-Ordner. Beide erlauben die Platzhalter der Shell (<code data-fixed="">*</code>, <code data-fixed="">?</code>). Gross- und Kleinschreibung spielen keine Rolle.</p>
 ~~~
 
 ~~~{raw} html

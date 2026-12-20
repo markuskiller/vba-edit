@@ -5,9 +5,11 @@ These tests do NOT require Office — they test the pure-Python classification
 and filtering logic in reference_manager.py, and CLI parser wiring.
 """
 
-import pytest
+import tomllib
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+
+import pytest
 
 from vba_edit.reference_manager import (
     DEFAULT_GUIDS,
@@ -338,15 +340,14 @@ class TestTomlMetadata:
         assert "[metadata]" in output
         assert "document = " not in output
 
-    def test_path_normalization_in_toml(self, tmp_path):
+    def test_path_normalization_in_toml(self, tmp_path, monkeypatch):
         """Paths are resolved to absolute before appearing in TOML."""
         from vba_edit.reference_manager import _serialize_references_to_toml
 
-        ref = _make_ref(name="TestLib", path=str(tmp_path / "lib.dll"))
+        monkeypatch.chdir(tmp_path)
+        ref = _make_ref(name="TestLib", path="libraries/../lib.dll")
         output = _serialize_references_to_toml([ref])
-        # The path should be in the output and should be absolute
-        assert "path = " in output
-        assert "lib.dll" in output
+        assert tomllib.loads(output)["references"][0]["path"] == str(tmp_path / "lib.dll")
 
     def test_version_in_metadata(self):
         """The generated_by field contains the current vba-edit version."""
@@ -473,9 +474,8 @@ class TestSyncCLIParsing:
         assert args.sync is True
         assert args.force_overwrite is True
 
-    def test_references_no_subcommand_exits_with_help(self, parser):
-        """'references' without subcommand should exit (help display)."""
-        # With required=False, parse succeeds but refs_subcommand is None
+    def test_references_no_subcommand_leaves_subcommand_unset(self, parser):
+        """Help is handled in the command dispatcher after parsing."""
         args = parser.parse_args(["references"])
         assert args.refs_subcommand is None
 
@@ -710,7 +710,7 @@ class TestReferencesSavePersistence:
         defaults.update(kwargs)
         return argparse.Namespace(**defaults)
 
-    def _run_with_mocks(self, subcommand, tmp_path, extra_args=None):
+    def _run_with_mocks(self, subcommand, tmp_path, extra_args=None, *, changed=True):
         """Run _handle_references_command with fully mocked COM layer.
 
         Returns the mock document so callers can assert on doc.Save().
@@ -726,13 +726,16 @@ class TestReferencesSavePersistence:
 
         mock_doc = MagicMock()
         mock_app = MagicMock()
+        mock_app.Documents.Count = 0
         mock_app.Documents.Open.return_value = mock_doc
+        mock_app.Visible = False
 
-        # Build a ReferenceManager whose COM methods are all no-ops
+        # The mocked manager reports whether a reference changed.
         mock_manager = MagicMock(spec=ReferenceManager)
-        mock_manager.add_reference_by_path.return_value = True
-        mock_manager.import_from_toml.return_value = {"added": 1, "skipped": 0, "failed": 0}
-        mock_manager.remove_reference.return_value = True
+        mock_manager.add_reference_by_path.return_value = changed
+        mock_manager.import_from_toml.return_value = {"added": int(changed), "skipped": int(not changed), "failed": 0}
+        mock_manager.sync_from_toml.return_value = {"added": 0, "removed": int(changed), "failed": 0}
+        mock_manager.remove_reference.return_value = changed
         mock_manager.list_references.return_value = []
         mock_manager.export_to_toml.return_value = []
 
@@ -750,12 +753,18 @@ class TestReferencesSavePersistence:
                 if exc.code != 0:
                     raise
 
+        mock_doc.Close.assert_called_once_with(SaveChanges=False)
+        mock_app.Quit.assert_called_once()
         return mock_doc
 
-    @pytest.mark.parametrize("subcommand", ["add", "import", "remove"])
-    def test_mutating_subcommand_saves_document(self, subcommand, tmp_path):
-        """add / import / remove must call doc.Save() to persist changes (issue #99)."""
+    @pytest.mark.parametrize("subcommand", ["add", "import", "sync", "remove"])
+    @pytest.mark.parametrize("changed", [True, False])
+    def test_mutating_subcommand_saves_only_changes(self, subcommand, changed, tmp_path):
+        """Persist additions and removals without saving unrelated edits on a no-op."""
         extra = {}
+        if subcommand == "sync":
+            extra["sync"] = True
+            subcommand = "import"
         if subcommand == "add":
             lib = tmp_path / "MyLib.dotm"
             lib.write_text("")
@@ -769,10 +778,10 @@ class TestReferencesSavePersistence:
         elif subcommand == "remove":
             extra["ref_name"] = "OldLib"
 
-        mock_doc = self._run_with_mocks(subcommand, tmp_path, extra)
-        mock_doc.Save.assert_called_once()
+        mock_doc = self._run_with_mocks(subcommand, tmp_path, extra, changed=changed)
+        assert mock_doc.Save.call_count == int(changed)
 
-    @pytest.mark.parametrize("subcommand", ["list", "validate"])
+    @pytest.mark.parametrize("subcommand", ["list", "validate", "export"])
     def test_readonly_subcommand_does_not_save(self, subcommand, tmp_path):
         """list / validate must NOT call doc.Save() — they don't change anything."""
         mock_doc = self._run_with_mocks(subcommand, tmp_path)
@@ -814,6 +823,7 @@ class TestReferencesDocumentHandling:
         manager_class.assert_called_once_with(open_workbook, vb_project=None)
         mock_app.Workbooks.Open.assert_not_called()
         open_workbook.Close.assert_not_called()
+        mock_app.Quit.assert_not_called()
 
     def test_a_second_workbook_with_the_same_name_is_explained(self, tmp_path, caplog):
         workbook = tmp_path / "Book.xlsm"

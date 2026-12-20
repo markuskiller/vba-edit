@@ -1,8 +1,8 @@
-"""Tests for config file merge logic: _get_cli_explicit_args, _merge_config_section,
-merge_config_with_args with cli_explicit parameter, [references] config section,
-and new [general] config keys."""
+"""Tests for CLI config loading, option precedence and legacy merge helpers."""
 
 import argparse
+import sys
+from unittest.mock import Mock
 
 import pytest
 
@@ -11,11 +11,9 @@ from vba_edit.cli_common import (
     CONFIG_KEY_FILE,
     CONFIG_KEY_FORCE_OVERWRITE,
     CONFIG_KEY_NO_CUSTOM,
-    CONFIG_KEY_NO_COLOR,
     CONFIG_KEY_NO_DEFAULT,
     CONFIG_KEY_NO_INSTALLED,
     CONFIG_KEY_REFS_FILE,
-    CONFIG_KEY_RUBBERDUCK_FOLDERS,
     CONFIG_KEY_SAVE_METADATA,
     CONFIG_KEY_SKIP_EMPTY,
     CONFIG_KEY_VBA_DIRECTORY,
@@ -23,103 +21,57 @@ from vba_edit.cli_common import (
     CONFIG_KEY_WITH_REFERENCES,
     CONFIG_SECTION_GENERAL,
     CONFIG_SECTION_REFERENCES,
-    _get_cli_explicit_args,
     _merge_config_section,
-    add_common_option_group,
-    add_encoding_arguments,
-    add_exporting_arguments,
-    add_references_filter_arguments,
-    add_references_output_arguments,
     merge_config_with_args,
 )
+from vba_edit.office_cli import OfficeVBACLI
 
 
-def _make_export_parser():
-    """Create a minimal parser with export-style arguments for testing."""
-    parser = argparse.ArgumentParser(add_help=False)
-    parser.add_argument("--file", "-f", dest=CONFIG_KEY_FILE)
-    parser.add_argument("--vba-directory", dest=CONFIG_KEY_VBA_DIRECTORY)
-    parser.add_argument("--verbose", "-v", dest=CONFIG_KEY_VERBOSE, action="store_true")
-    parser.add_argument("--rubberduck-folders", dest=CONFIG_KEY_RUBBERDUCK_FOLDERS, action="store_true")
-    parser.add_argument("--no-color", dest=CONFIG_KEY_NO_COLOR, action="store_true")
-    parser.add_argument("--force-overwrite", dest=CONFIG_KEY_FORCE_OVERWRITE, action="store_true")
-    parser.add_argument("--skip-empty", dest=CONFIG_KEY_SKIP_EMPTY, action="store_true")
-    parser.add_argument("--with-references", dest=CONFIG_KEY_WITH_REFERENCES, action="store_true")
-    parser.add_argument("--save-metadata", dest=CONFIG_KEY_SAVE_METADATA, action="store_true")
-    parser.add_argument("--detect-encoding", dest=CONFIG_KEY_DETECT_ENCODING, action="store_true")
-    return parser
+@pytest.fixture
+def parse_with_config(tmp_path):
+    """Use the same parser and config-loading steps as the production CLI."""
+
+    def parse(config, *arguments):
+        path = tmp_path / "options.toml"
+        path.write_text(config, encoding="utf-8")
+        cli = OfficeVBACLI("excel")
+        parser = cli.create_cli_parser()
+        argv = [*arguments, "--conf", str(path)]
+        pre_args, _ = parser.parse_known_args(argv)
+        _, failed = cli._load_cli_config(parser, pre_args)
+        assert not failed
+        return parser.parse_args(argv)
+
+    return parse
 
 
-def _make_references_parser():
-    """Create a minimal parser with reference-specific arguments for testing."""
-    parser = argparse.ArgumentParser(add_help=False)
-    parser.add_argument("--file", "-f", dest=CONFIG_KEY_FILE)
-    parser.add_argument("--verbose", "-v", dest=CONFIG_KEY_VERBOSE, action="store_true")
-    add_references_output_arguments(parser)
-    add_references_filter_arguments(parser)
-    return parser
+@pytest.mark.parametrize("command", ["edit", "export", "import"])
+def test_explicit_strings_and_lists_win_over_config(parse_with_config, command):
+    args = parse_with_config(
+        "[general]\nfile = 'configured.xlsm'\ninclude = ['FromConfig']\nexclude = ['Vendor*']\n",
+        command,
+        "-f",
+        "explicit.xlsm",
+        "--include",
+        "First",
+        "--include",
+        "Second",
+    )
+    assert args.file == "explicit.xlsm"
+    assert args.include == ["First", "Second"]
+    assert args.exclude == ["Vendor*"]
 
 
-# ---------------------------------------------------------------------------
-# _get_cli_explicit_args
-# ---------------------------------------------------------------------------
-class TestGetCliExplicitArgs:
-    """Tests for _get_cli_explicit_args()."""
-
-    def test_no_args_returns_empty_set(self):
-        parser = _make_export_parser()
-        args = parser.parse_args([])
-        explicit = _get_cli_explicit_args(parser, args)
-        assert explicit == set()
-
-    def test_string_arg_detected(self):
-        parser = _make_export_parser()
-        args = parser.parse_args(["--file", "test.xlsm"])
-        explicit = _get_cli_explicit_args(parser, args)
-        assert CONFIG_KEY_FILE in explicit
-
-    def test_store_true_arg_detected(self):
-        parser = _make_export_parser()
-        args = parser.parse_args(["--verbose"])
-        explicit = _get_cli_explicit_args(parser, args)
-        assert CONFIG_KEY_VERBOSE in explicit
-
-    def test_non_passed_args_not_in_set(self):
-        parser = _make_export_parser()
-        args = parser.parse_args(["--verbose"])
-        explicit = _get_cli_explicit_args(parser, args)
-        assert CONFIG_KEY_FILE not in explicit
-        assert CONFIG_KEY_RUBBERDUCK_FOLDERS not in explicit
-        assert CONFIG_KEY_VBA_DIRECTORY not in explicit
-
-    def test_multiple_args_detected(self):
-        parser = _make_export_parser()
-        args = parser.parse_args(["--verbose", "--file", "x.xlsm", "--skip-empty"])
-        explicit = _get_cli_explicit_args(parser, args)
-        assert {CONFIG_KEY_VERBOSE, CONFIG_KEY_FILE, CONFIG_KEY_SKIP_EMPTY} <= explicit
-
-    def test_underscored_private_keys_skipped(self):
-        """Keys starting with _ should not appear in the explicit set."""
-        parser = _make_export_parser()
-        args = parser.parse_args([])
-        # Manually inject a private key
-        args._internal = "something"
-        explicit = _get_cli_explicit_args(parser, args)
-        assert "_internal" not in explicit
-
-    def test_reference_filter_args_detected(self):
-        parser = _make_references_parser()
-        args = parser.parse_args(["--no-default", "--no-custom"])
-        explicit = _get_cli_explicit_args(parser, args)
-        assert CONFIG_KEY_NO_DEFAULT in explicit
-        assert CONFIG_KEY_NO_CUSTOM in explicit
-        assert CONFIG_KEY_NO_INSTALLED not in explicit
-
-    def test_refs_file_detected(self):
-        parser = _make_references_parser()
-        args = parser.parse_args(["--refs-file", "my_refs.toml"])
-        explicit = _get_cli_explicit_args(parser, args)
-        assert CONFIG_KEY_REFS_FILE in explicit
+@pytest.mark.parametrize("command", ["edit", "export", "import"])
+def test_cli_flags_override_false_while_unset_flags_inherit_config(parse_with_config, command):
+    args = parse_with_config(
+        "[general]\nverbose = false\nrubberduck_folders = true\nwith_references = true\n",
+        command,
+        "--verbose",
+    )
+    assert args.verbose is True
+    assert args.rubberduck_folders is True
+    assert args.with_references is True
 
 
 # ---------------------------------------------------------------------------
@@ -426,195 +378,63 @@ class TestReferencesConfigSection:
         assert result.no_default is True
 
 
-# ---------------------------------------------------------------------------
-# store_true defaults — the core motivation for the refactoring
-# ---------------------------------------------------------------------------
-class TestStoreTrueConfigMerge:
-    """Tests that store_true flags work correctly with config files.
-
-    This is the core scenario that motivated _get_cli_explicit_args:
-    argparse store_true with no explicit default uses None, which works
-    with the legacy is-None check. But if someone adds default=False,
-    the legacy check fails because False is not None.
-    """
-
-    def test_store_true_default_none_applies_config(self):
-        """store_true without explicit default → default is None → config applies."""
-        parser = _make_export_parser()
-        args = parser.parse_args([])
-        # Default for store_true without default= is False (argparse behavior)
-        # But our parser does NOT set default=False, so argparse uses False internally
-        config = {CONFIG_SECTION_GENERAL: {"verbose": True}}
-        cli_explicit = _get_cli_explicit_args(parser, args)
-        result = merge_config_with_args(args, config, cli_explicit=cli_explicit)
-        assert result.verbose is True
-
-    def test_store_true_explicitly_set_wins_over_config(self):
-        """User passes --verbose → config verbose=false should NOT override."""
-        parser = _make_export_parser()
-        args = parser.parse_args(["--verbose"])
-        config = {CONFIG_SECTION_GENERAL: {"verbose": False}}
-        cli_explicit = _get_cli_explicit_args(parser, args)
-        result = merge_config_with_args(args, config, cli_explicit=cli_explicit)
-        assert result.verbose is True
-
-    def test_store_true_not_passed_config_true_applies(self):
-        """User doesn't pass --verbose, config says verbose=true → applied."""
-        parser = _make_export_parser()
-        args = parser.parse_args(["--file", "test.xlsm"])
-        config = {CONFIG_SECTION_GENERAL: {"verbose": True}}
-        cli_explicit = _get_cli_explicit_args(parser, args)
-        assert CONFIG_KEY_VERBOSE not in cli_explicit
-        result = merge_config_with_args(args, config, cli_explicit=cli_explicit)
-        assert result.verbose is True
-
-    def test_with_references_from_config(self):
-        """--with-references not passed, config says true → applied."""
-        parser = _make_export_parser()
-        args = parser.parse_args([])
-        config = {CONFIG_SECTION_GENERAL: {"with_references": True}}
-        cli_explicit = _get_cli_explicit_args(parser, args)
-        result = merge_config_with_args(args, config, cli_explicit=cli_explicit)
-        assert result.with_references is True
-
-    def test_skip_empty_from_config(self):
-        parser = _make_export_parser()
-        args = parser.parse_args([])
-        config = {CONFIG_SECTION_GENERAL: {"skip_empty": True}}
-        cli_explicit = _get_cli_explicit_args(parser, args)
-        result = merge_config_with_args(args, config, cli_explicit=cli_explicit)
-        assert result.skip_empty is True
-
-    def test_reference_filters_from_config(self):
-        """Reference filter flags applied from [references] config section."""
-        parser = _make_references_parser()
-        args = parser.parse_args([])
-        config = {
-            CONFIG_SECTION_REFERENCES: {
-                "no_default": True,
-                "no_installed": True,
-                "no_custom": False,
-                "refs_file": "project.toml",
-            }
-        }
-        cli_explicit = _get_cli_explicit_args(parser, args)
-        result = merge_config_with_args(args, config, cli_explicit=cli_explicit)
-        assert result.no_default is True
-        assert result.no_installed is True
-        assert result.no_custom is False
-        assert result.refs_file == "project.toml"
-
-    def test_cli_filter_overrides_config(self):
-        """--no-default on CLI overrides config no_default=false."""
-        parser = _make_references_parser()
-        args = parser.parse_args(["--no-default"])
-        config = {CONFIG_SECTION_REFERENCES: {"no_default": False}}
-        cli_explicit = _get_cli_explicit_args(parser, args)
-        result = merge_config_with_args(args, config, cli_explicit=cli_explicit)
-        assert result.no_default is True
+@pytest.mark.parametrize("key", ["skip_empty", "save_metadata", "force_overwrite", "detect_encoding"])
+@pytest.mark.parametrize("explicit", [True, False])
+def test_export_flag_precedence(parse_with_config, key, explicit):
+    cli = ["--" + key.replace("_", "-")] if explicit else []
+    value = "false" if explicit else "true"
+    args = parse_with_config(f"[general]\n{key} = {value}\n", "export", *cli)
+    assert getattr(args, key) is True
 
 
-# ---------------------------------------------------------------------------
-# _get_config_defaults in OfficeVBACLI — reads both sections
-# ---------------------------------------------------------------------------
-class TestGetConfigDefaults:
-    """Tests for OfficeVBACLI._get_config_defaults reading [references] section."""
-
-    def test_reads_general_section(self):
-        from vba_edit.office_cli import OfficeVBACLI
-
-        cli = OfficeVBACLI("excel")
-        parser = cli.create_cli_parser()
-        subparser = cli._get_subparser(parser, "export")
-        config = {CONFIG_SECTION_GENERAL: {"verbose": True, "file": "test.xlsm"}}
-        defaults = cli._get_config_defaults(subparser or parser, config)
-        assert defaults.get("verbose") is True
-        assert defaults.get("file") == "test.xlsm"
-
-    def test_reads_references_section(self):
-        from vba_edit.office_cli import OfficeVBACLI
-
-        cli = OfficeVBACLI("excel")
-        parser = cli.create_cli_parser()
-        # references list subcommand has --refs-file, --no-default etc.
-        # We need to find the subparser for 'references' — but references has sub-subparsers
-        # Use the export subparser which also has --with-references
-        subparser = cli._get_subparser(parser, "export")
-        config = {
-            CONFIG_SECTION_REFERENCES: {
-                "no_default": True,
-            }
-        }
-        defaults = cli._get_config_defaults(subparser or parser, config)
-        # no_default is not on the export subparser — it's on references subcommands
-        # So it may or may not be in defaults depending on the parser structure
-        # The important thing is that the function doesn't crash
-        assert isinstance(defaults, dict)
-
-    def test_reads_both_sections(self):
-        from vba_edit.office_cli import OfficeVBACLI
-
-        cli = OfficeVBACLI("excel")
-        parser = cli.create_cli_parser()
-        subparser = cli._get_subparser(parser, "export")
-        config = {
-            CONFIG_SECTION_GENERAL: {"verbose": True},
-            CONFIG_SECTION_REFERENCES: {"refs_file": "custom.toml"},
-        }
-        defaults = cli._get_config_defaults(subparser or parser, config)
-        assert defaults.get("verbose") is True
-        # refs_file may or may not be a known dest on the export subparser,
-        # but the function should not crash
-        assert isinstance(defaults, dict)
-
-    def test_with_references_on_export_subparser(self):
-        """with_references should be a known dest on the export subparser."""
-        from vba_edit.office_cli import OfficeVBACLI
-
-        cli = OfficeVBACLI("excel")
-        parser = cli.create_cli_parser()
-        subparser = cli._get_subparser(parser, "export")
-        config = {CONFIG_SECTION_GENERAL: {"with_references": True}}
-        defaults = cli._get_config_defaults(subparser or parser, config)
-        assert defaults.get("with_references") is True
+def test_references_config_applies_to_nested_command(parse_with_config):
+    args = parse_with_config(
+        "[general]\nverbose = true\n[references]\nno_default = false\nno_installed = true\n"
+        "refs_file = 'project.toml'\n",
+        "references",
+        "export",
+        "--no-default",
+    )
+    assert args.verbose is True
+    assert args.no_default is True
+    assert args.no_installed is True
+    assert args.no_custom is False
+    assert args.refs_file == "project.toml"
 
 
-# ---------------------------------------------------------------------------
-# Config loading scope — "references" command included
-# ---------------------------------------------------------------------------
-class TestReferencesCommandConfigLoading:
-    """Tests that config files are loaded for the 'references' command."""
+def test_unrelated_reference_flags_do_not_create_export_options(parse_with_config):
+    args = parse_with_config(
+        "[general]\nwith_references = true\n[references]\nno_default = true\nrefs_file = 'project.toml'\n",
+        "export",
+    )
+    assert args.with_references is True
+    assert not hasattr(args, "refs_file")
+    assert not hasattr(args, "no_default")
 
-    def test_references_command_in_config_loading_scope(self):
-        """Verify 'references' is in the set of commands that load config files.
 
-        We test this by reading the source to confirm, since the actual run()
-        method requires a live Office document. The implementation check is
-        sufficient for this scope test.
-        """
-        import inspect
-        from vba_edit.office_cli import OfficeVBACLI
+def test_reference_options_cannot_redirect_a_source_import(parse_with_config):
+    config = "[general]\nfile = 'Budget.xlsm'\n[references]\nfile = 'Other.xlsm'\n"
+    assert parse_with_config(config, "import").file == "Budget.xlsm"
+    assert parse_with_config(config, "references", "list").file == "Other.xlsm"
 
-        source = inspect.getsource(OfficeVBACLI.main)
-        # The config loading condition should include "references"
-        assert '"references"' in source or "'references'" in source
 
-    def test_references_config_via_cli_parser(self, tmp_path):
-        """Config file with [references] section is accepted by references subcommand parser."""
-        from vba_edit.office_cli import OfficeVBACLI
-        from vba_edit.cli_common import load_config_file
+def test_main_passes_references_config_to_dispatcher(tmp_path, monkeypatch):
+    document = tmp_path / "Book.xlsm"
+    document.touch()
+    config = tmp_path / "settings.toml"
+    config.write_text(
+        f"[general]\nfile = '{document}'\n[references]\nno_default = true\nrefs_file = 'project.toml'\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(sys, "argv", ["excel-vba", "references", "export", "--conf", str(config)])
+    monkeypatch.setattr("vba_edit.office_cli.setup_logging", Mock())
+    cli = OfficeVBACLI("excel")
+    dispatch = Mock()
+    monkeypatch.setattr(cli, "_handle_references_command", dispatch)
+    cli.main()
 
-        config_content = '[general]\nverbose = true\n\n[references]\nno_default = true\nrefs_file = "custom.toml"\n'
-        config_file = tmp_path / "test-config.toml"
-        config_file.write_text(config_content, encoding="utf-8")
-
-        config = load_config_file(str(config_file))
-        assert CONFIG_SECTION_REFERENCES in config
-        assert config[CONFIG_SECTION_REFERENCES]["no_default"] is True
-        assert config[CONFIG_SECTION_REFERENCES]["refs_file"] == "custom.toml"
-
-        cli = OfficeVBACLI("excel")
-        parser = cli.create_cli_parser()
-        # This should not crash — config with [references] is valid
-        defaults = cli._get_config_defaults(parser, config)
-        assert isinstance(defaults, dict)
+    dispatch.assert_called_once()
+    args = dispatch.call_args.args[0]
+    assert args.file == str(document)
+    assert args.no_default is True
+    assert args.refs_file == "project.toml"

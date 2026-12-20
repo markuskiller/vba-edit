@@ -47,9 +47,10 @@ def test_is_office_app_installed_validation():
     with pytest.raises(ValueError):
         is_office_app_installed("")
 
-    # Test case insensitivity
-    result = is_office_app_installed("EXCEL")
-    assert isinstance(result, bool)  # Just verify return type, not actual value
+    # Validate case insensitivity without opening Excel.
+    with patch("win32com.client.GetActiveObject") as active:
+        assert is_office_app_installed("EXCEL") is True
+        active.assert_called_once_with("Excel.Application")
 
 
 def test_is_office_app_installed_mock():

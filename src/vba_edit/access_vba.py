@@ -88,10 +88,14 @@ def check_multiple_databases(file_path: Optional[str] = None) -> None:
                 logger.debug("Could not enumerate databases, assuming single database")
                 return
 
+        except VBAError:
+            raise
         except Exception as e:
             logger.debug(f"Error checking current database: {e}")
             return
 
+    except VBAError:
+        raise
     except Exception:
         # Only log at debug level since this is a non-critical check
         logger.debug("Could not check for multiple databases - Access may not be running")

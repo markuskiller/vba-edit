@@ -178,7 +178,11 @@ def check_rpc_error(error: Exception) -> bool:
         "rpc server",
         "rpc-server",
         "remote procedure call",
-        "0x800706BA",  # RPC server unavailable error code
+        "0x800706ba",  # RPC server unavailable error code
         "-2147023174",  # Same error in decimal
+        "0x80010108",  # RPC_E_DISCONNECTED
+        "-2147417848",
+        "0x800706be",  # RPC_S_CALL_FAILED
+        "-2147023170",
     ]
     return any(indicator in error_str for indicator in rpc_indicators)

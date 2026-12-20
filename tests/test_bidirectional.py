@@ -456,7 +456,7 @@ def test_cli_skips_one_way_export_and_deletion_note(session, capsys):
     args = cli.create_cli_parser().parse_args(["edit", "--bidirectional"])
     with (
         patch("vba_edit.bidirectional.run_bidirectional") as run,
-        patch.object(cli, "_call_handle_export_with_warnings") as export,
+        patch("vba_edit.office_cli.handle_export_with_warnings") as export,
     ):
         cli._run_vba_command(session.adapter.handler, args)
         run.assert_called_once()

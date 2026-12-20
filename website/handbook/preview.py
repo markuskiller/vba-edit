@@ -200,7 +200,38 @@ def add_pickers(site, editions):
         page.write_text(html, encoding="utf-8")
 
 
-def check(site, *, local_preview=False, version="latest"):
+def check_release_pages(documents, root, edition):
+    """Verify the instructions a reader sees in the rendered release handbook."""
+    install = documents[root / "install.html"]
+    quick = documents[root / "quickstart.html"]
+    versions = documents[root / "versions.html"]
+    if not any(edition in link.get_text() for link in quick.select('p a[href="install.html#install-version"]')):
+        raise ValueError(f"{root}: quickstart does not name version {edition}")
+    if (
+        not versions.select_one(f'a[href$="/v{edition}/CHANGELOG.md"]')
+        or f"vba-edit {edition}" not in versions.get_text()
+    ):
+        raise ValueError(f"{root}: changelog does not match {edition}")
+    if not install.select_one(f'a[href$="/releases/tag/v{edition}"]'):
+        raise ValueError(f"{root}: release link does not match {edition}")
+    commands = "\n".join(block.get_text() for block in install.select("pre.cmd"))
+    if f"vba-edit=={edition}" not in commands:
+        raise ValueError(f"{root}: no pinned install command for {edition}")
+    preview = bool(re.search(r"(?:a|b|rc)\d+$", edition))
+    if preview != bool(install.select_one(".vba-edition.prerelease")):
+        raise ValueError(f"{root}: incorrect pre-release label for {edition}")
+    if preview:
+        expected = (
+            f"--no-deps --index-url https://test.pypi.org/simple/ vba-edit=={edition}",
+            f"vba_edit-{edition}-py3-none-any.whl",
+        )
+        if not all(fragment in commands for fragment in expected):
+            raise ValueError(f"{root}: missing TestPyPI wheel instructions for {edition}")
+    elif "test.pypi.org" in commands:
+        raise ValueError(f"{root}: stable installation uses TestPyPI")
+
+
+def check(site, *, local_preview=False, version="latest", edition="dev"):
     """Verify the hosted edition or the full local site with cross-edition links."""
     site = site.resolve()
     roots = {site / name: folder for name, folder in SOURCES.items()} if local_preview else {site: PUBLIC}
@@ -212,6 +243,8 @@ def check(site, *, local_preview=False, version="latest"):
     if not documents:
         raise ValueError("No handbook pages found")
     for root, folder in roots.items():
+        if edition != "dev":
+            check_release_pages(documents, root, edition)
 
         def examples(docs):
             return Counter(

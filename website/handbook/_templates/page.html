@@ -2,6 +2,11 @@
 {% block content %}
   {% if release == "dev" %}
     <div class="vba-edition dev">{{ "Entwicklungsversion" if language == "de" else "Development build" }}</div>
+  {% elif "a" in release or "b" in release or "rc" in release %}
+    <div class="vba-edition dev prerelease">
+      {{ "Vorabversion" if language == "de" else "Pre-release" }} {{ release | e }}
+      <a href="install.html#install-version">{{ "Von TestPyPI installieren" if language == "de" else "Install from TestPyPI" }}</a>
+    </div>
   {% else %}
     <div class="vba-edition">Version {{ release | e }}</div>
   {% endif %}

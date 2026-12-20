@@ -11,11 +11,11 @@ References:
 """
 
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock
 
 import pytest
 
-from vba_edit.office_vba import OfficeVBAHandler, VBAModuleType
+from vba_edit.office_vba import OfficeVBAHandler
 
 
 class TestableHandler(OfficeVBAHandler):
@@ -53,11 +53,20 @@ class TestableHandler(OfficeVBAHandler):
 
 
 @pytest.fixture
-def handler():
-    """Create handler for testing."""
-    with patch("vba_edit.office_vba.get_document_paths") as mock:
-        mock.return_value = (Path("test.xlsm"), Path("test_vba"))
-        return TestableHandler(doc_path="test.xlsm", vba_dir="test_vba")
+def handler(tmp_path):
+    """Create a real handler operating on temporary local files."""
+    doc = tmp_path / "test.xlsm"
+    doc.touch()
+    return TestableHandler(doc_path=str(doc), vba_dir=str(tmp_path))
+
+
+def _export_file(handler, filename, content):
+    """Mock VBComponent.Export and inspect the file produced by the handler."""
+    target = handler.vba_dir / filename
+    component = Mock(Name=target.stem, Type={".bas": 1, ".cls": 2, ".frm": 3}[target.suffix])
+    component.Export.side_effect = lambda path: Path(path).write_text(content, encoding=handler.office_encoding)
+    encoding = handler.export_component(component, handler.vba_dir)
+    return target.read_text(encoding=encoding)
 
 
 class TestIssue16_VBVarHelpID:
@@ -249,12 +258,7 @@ Public Sub DoSomething()
 End Sub
 """
 
-        # In in-file-headers mode, content should stay together
-        header, code = handler.component_handler.split_vba_content(vba_content)
-
-        # When exporting with --in-file-headers, we expect the full content
-        # to be written to the file (header + code together)
-        full_content = header + "\n" + code if header else code
+        full_content = _export_file(handler, "MyClass.cls", vba_content)
 
         # Verify all class header components are present
         assert "VERSION 1.0 CLASS" in full_content
@@ -273,8 +277,7 @@ Sub TestMacro()
 End Sub
 """
 
-        header, code = handler.component_handler.split_vba_content(vba_content)
-        full_content = header + "\n" + code if header else code
+        full_content = _export_file(handler, "Module1.bas", vba_content)
 
         # Header and code should both be present
         assert "Attribute VB_Name" in full_content
@@ -291,7 +294,8 @@ Sub TestMacro()
 End Sub
 """
 
-        header, code = handler.component_handler.split_vba_content(vba_content)
+        code = _export_file(handler, "Module1.bas", vba_content)
+        header = (handler.vba_dir / "Module1.header").read_text(encoding="ascii")
 
         # In save-headers mode, header and code are separated
         assert "Attribute VB_Name" in header
@@ -323,8 +327,7 @@ Public Function GetData() As Collection
 End Function
 """
 
-        header, code = handler.component_handler.split_vba_content(vba_content)
-        full_content = header + "\n" + code if header else code
+        full_content = _export_file(handler, "DataModel.cls", vba_content)
 
         # All class-level attributes must be present for LSP
         required_attributes = [
@@ -417,8 +420,7 @@ Private Sub cmdCancel_Click()
 End Sub
 """
 
-        header, code = handler.component_handler.split_vba_content(userform_content)
-        full_content = header + "\n" + code if header else code
+        full_content = _export_file(handler, "ConfigForm.frm", userform_content)
 
         # With in-file-headers, everything should be in the file
         assert "VERSION 5.00" in full_content
@@ -440,8 +442,7 @@ Attribute QuickSave.VB_ProcData.VB_Invoke_Func = "s\\n14"
 End Sub
 """
 
-        header, code = handler.component_handler.split_vba_content(vba_content)
-        full_content = header + "\n" + code
+        full_content = _export_file(handler, "Module1.bas", vba_content)
 
         assert 'VB_ProcData.VB_Invoke_Func = "s\\n14"' in full_content, (
             "Regression: Keyboard shortcuts must be preserved (was fixed for xlwings #2148)"
@@ -460,7 +461,9 @@ Public Sub Test()
 End Sub
 """
 
-        header, code = handler.component_handler.split_vba_content(vba_content)
+        handler.save_headers = True
+        _export_file(handler, "TestClass.cls", vba_content)
+        header = (handler.vba_dir / "TestClass.header").read_text(encoding="ascii")
 
         assert 'Attribute VB_Name = "TestClass"' in header, (
             "Regression: Class modules must export VB_Name (Issue #11 requirement)"
@@ -477,7 +480,8 @@ class TestEdgeCases:
 
         header, code = handler.component_handler.split_vba_content(vba_content)
 
-        assert header or code, "Should handle empty modules gracefully"
+        assert header == 'Attribute VB_Name = "EmptyModule"'
+        assert code == ""
 
     def test_module_with_only_comments(self, handler):
         """Test module containing only comments."""
@@ -514,7 +518,9 @@ Attribute mField.VB_VarHelpID = -1
 
         # Procedure and member attributes in code
         # (Note: Member attributes should be filtered on import per Issue #16)
-        assert "GetValue.VB_Description" in code or "GetValue.VB_Description" in header
+        for attribute in ("GetValue.VB_Description", "GetValue.VB_UserMemId", "mField.VB_VarHelpID"):
+            assert attribute in code
+            assert attribute not in header
 
 
 class TestIssue9_RubberduckFolders:

@@ -3,7 +3,8 @@
 <!-- setup -->
 
 ~~~{raw} html
-<p><strong>Voraussetzungen.</strong> Du brauchst Windows und die Desktopversion der Office-Anwendung, mit der du arbeiten möchtest. Wenn du vba-edit über Python ausführst, brauchst du für Version 0.6.0 mindestens Python 3.11. Version 0.5.1 läuft auch mit Python 3.10.</p>
+<p>Du brauchst Windows und die Desktopversion deiner Office-Anwendung. Für uvx oder pip brauchst du mindestens Python 3.11. Version 0.5.1 läuft auch mit Python 3.10.</p>
+<p>Die Registerkarten zeigen, wie du die <strong>neueste stabile Version</strong> erhältst. Für die Version dieses Handbuchs folge der <a href="#install-version">Anleitung für eine bestimmte Version</a>.</p>
 ~~~
 
 ~~~{raw} html
@@ -29,6 +30,7 @@
 </div>
 <div class="tabpanel">
 <p>Für die eigenständigen Programme brauchst du kein Python. Du findest sie unter <strong>Assets</strong> in der <a href="https://github.com/markuskiller/vba-edit/releases/latest">neuesten Version</a>. Lade je nach Anwendung <code data-fixed="">excel-vba.exe</code>, <code data-fixed="">word-vba.exe</code>, <code data-fixed="">powerpoint-vba.exe</code> oder <code data-fixed="">access-vba.exe</code> herunter.</p>
+<p>Die Windows-Programme enthalten das optionale Paket xlwings nicht. Wenn du <code data-fixed="">--xlwings</code> für Excel verwenden möchtest, installiere <code data-fixed="">vba-edit[all]</code> in einer Python-Umgebung.</p>
 <p>Öffne ein Terminal im Ordner mit den heruntergeladenen Dateien. Stelle dem Dateinamen <code data-fixed="">.\</code> voran, damit PowerShell das Programm aus dem aktuellen Ordner startet. Möchtest du die Programme aus jedem Ordner aufrufen können, füge den Installationsordner zu <code data-fixed="">PATH</code> hinzu und lasse <code data-fixed="">.\</code> weg.</p>
 <pre class="cmd" data-fixed=""><span class="p">PS&gt; </span>.\excel-vba.exe --version</pre>
 <p>Die Programme sind nicht digital signiert. Windows SmartScreen und manche Antivirenprogramme warnen vor unsignierten Programmen. Die <a href="https://github.com/markuskiller/vba-edit/blob/main/SECURITY_VERIFICATION.md">Anleitung zur Überprüfung</a> zeigt dir, wie du die veröffentlichten SHA-256-Prüfsummen und Build-Bescheinigungen prüfst. Hintergründe findest du in <a href="https://github.com/markuskiller/vba-edit/issues/24">Issue 24</a>.</p>
@@ -37,14 +39,8 @@
 ~~~
 
 (install-version)=
-## Genau Version 0.6.0 verwenden
-
-Wenn du auch nach dem Erscheinen einer neueren Version mit der hier beschriebenen Version arbeiten möchtest, gib die Versionsnummer im Befehl an.
+## Eine bestimmte Version verwenden
 
 ~~~{raw} html
-<pre class="cmd" data-fixed=""><span class="p">PS&gt; </span>uvx --from vba-edit==0.6.0 excel-vba --version</pre>
-~~~
-
-~~~{raw} html
-<p>In einer virtuellen Umgebung verwendest du <code data-fixed="">uv pip install vba-edit==0.6.0</code> oder <code data-fixed="">pip install vba-edit==0.6.0</code>. Die eigenständigen Programme findest du unter <strong>Assets</strong> auf der <a href="https://github.com/markuskiller/vba-edit/releases/tag/v0.6.0">Seite zur Version 0.6.0</a>.</p>
+<p>Wähle die Version aus der <a href="https://github.com/markuskiller/vba-edit/releases">Versionsliste</a>. Prüfe nach der Installation die Versionsnummer mit <code>excel-vba --version</code>.</p>
 ~~~

@@ -3,52 +3,20 @@
 **GitHub repository**: `markuskiller/vba-edit`
 Always use this exact owner/name for all `gh` CLI calls — never guess or derive it.
 
-# Project Overview
+# Project overview
 
-This project is a command-line application that allows users to export, import, and edit VBA code from Microsoft Office files using external editors with one-way sync back to Office.
+vba-edit 0.6.x provides Windows command-line tools for Excel, Word, PowerPoint and Access.
+The shared command parser and handlers are in `src/vba_edit/`. Check the actual parser and
+handbook for application-specific options and limitations.
 
-## Current Features (v0.4.x)
-
-**Status**: Active refinement across multiple 0.4.x releases
-
-**Supported Applications:**
-- ✅ Microsoft Excel (VBA: modules, classes, forms)
-- ✅ Microsoft Word (VBA: modules, classes, forms)
-- ✅ Microsoft Access (modules, classes and VBA code behind existing forms and reports)
-- ✅ Microsoft PowerPoint (VBA: modules, classes, forms)
-
-**Core Functionality:**
-- **Export**: One-time export of VBA code to `.bas`, `.cls`, `.frm` files
-- **Import**: One-time import of VBA code from files back to Office
-- **Edit**: Live editing with **one-way sync** (external editor → Office VBA)
-  - Initial export on command start
-  - Watches filesystem for changes
-  - Syncs changes back to Office VBA on save [CTRL+S]
-  - **NO bi-directional sync**: Changes made in Office VBA editor while edit mode is active are NOT synced back to files
-
-**Advanced Features (Being Refined):**
-- RubberduckVBA folder structure support (refining)
-- Configuration file support with TOML (optimizing)
-- Colorized CLI output with uv-style aesthetics (implemented in v0.4.1)
-- Safety features and data loss prevention (refining)
-- Enhanced CLI with organized help and grouped options (refining)
-- Windows binaries with security verification (ongoing)
-
-## Planned Features (Future)
-
-**Not Yet Implemented:**
-- ❌ PowerQuery support (M language) - v0.5.0 (next release)
-- ❌ Bi-directional sync (Office VBA → external editor) - v0.5.0 via keyboard shortcut approach
-- ❌ Code signing for Windows binaries (SignPath.io) - v0.6.0+ if feasible
-
-**Detailed Roadmap**: See `docs/ROADMAP.md` (private, not published to GitHub during alpha/beta)
-
-**Note**: No specific date commitments - features released when ready
-
-## Folder Structure
-
-- `/src`: Contains the source code
-- `/docs`: Contains documentation for the project, including ideas for further enhancements and even programming guides for beginners.
+- `export` and `import` transfer VBA modules between Office and source files.
+- `edit` exports missing files and watches for changes to import. Experimental
+  `edit --bidirectional` also tracks Office changes to supported modules and pauses conflicts.
+- `--include` and `--exclude` filter modules. `--rubberduck-folders` uses VBA folder annotations.
+- `references` manages project references. `check` tests VBA project access.
+- `config-gen` opens the configuration generator. The CLI reads TOML settings with `--conf`.
+- Keep the English and Swiss Standard German handbook sources in `website/public/` and
+  `website/handbook/de/` aligned. See `website/handbook/README.md` for build instructions.
 
 ## General Instructions
 
@@ -61,66 +29,26 @@ As an exception, the developer may ask for a translation of terms and sentences 
 
 ---
 
-## Development Environment Setup
+## Development and testing
 
-### CRITICAL: Always Set Up Environment First
+Install the development dependencies on Windows and activate the environment so CLI
+subprocesses use this checkout. Use the same test selection as CI, including for individual files.
 
-**Before running any Python commands, tests, or scripts:**
+```powershell
+uv venv .venv
+uv pip install -e ".[dev]"
+.\.venv\Scripts\Activate.ps1
+ruff check --no-fix
+ruff format --check src tests .github/scripts website create_binaries.py
+python -m pytest -m "not integration and not gui" -v
+python -m pytest -m "not integration and not gui" -v tests/test_cli_common.py
+```
 
-1. **Sync dependencies** (ensures all packages including dev dependencies are installed):
-   ```powershell
-   uv sync --extra dev
-   ```
-
-2. **For Python commands** - Use one of these methods:
-   ```powershell
-   # Method 1: Use uv run (recommended - handles environment automatically)
-   uv run python script.py
-   uv run pytest tests/
-   uv run ruff check
-   
-   # Method 2: Activate virtual environment manually
-   .venv\Scripts\Activate.ps1  # PowerShell
-   python script.py
-   pytest tests/
-   ```
-
-3. **Common commands**:
-   ```powershell
-   # Install/update dependencies
-   uv sync --extra dev
-   
-   # Run tests (ALWAYS use -v for verbose output, NEVER pipe to see progress)
-   uv run pytest -v
-   uv run pytest tests/test_cli_common.py -v
-   
-   # IMPORTANT: Never pipe pytest output - user wants to see test progress in real-time
-   # DON'T DO: uv run pytest -v | something
-   # DO: uv run pytest -v (shows progress as tests run)
-   
-   # Code quality
-   uv run ruff check --fix
-   uv run ruff format
-   
-   # Run CLI tools
-   uv run python -m vba_edit.word_vba --help
-   ```
-
-### Why This Matters
-
-- **Missing dependencies**: Without `uv sync`, pytest, ruff, and other dev tools won't be available
-- **Import errors**: Python modules won't be found if environment isn't activated
-- **CI/CD parity**: Using `uv run` or activated venv matches CI/CD behavior
-- **Rich dependency**: Colorization features require `rich>=13.0.0` to be installed
-
-### Troubleshooting
-
-If you see errors like:
-- `ModuleNotFoundError: No module named 'pytest'` → Run `uv sync --extra dev`
-- `ModuleNotFoundError: No module named 'rich'` → Run `uv sync`
-- `Command 'pytest' not found` → Use `uv run pytest` or activate venv first
-
----
+Never pipe pytest output. The maintainer wants to see progress as the tests run.
+Mock Office COM in unit tests. Mark live Office tests with `pytest.mark.integration`
+and interactive display tests with `pytest.mark.gui`. Both groups are deselected by default.
+Use a dedicated test environment for live Office tests. They can open applications and
+modify documents. Never automate Outlook on this machine.
 
 ## Version Control
 
@@ -128,8 +56,6 @@ Currently, some developers are new to working with Git, Github and Copilot.
 When working on a feature, suggest which branch to use.
 
 When the developer asks questions about tools he uses, switch to a different chat reserved for these questions.
-
-Microsoft Copilot suggested the branching strategy outlined in .\docs\development\BRANCHING.md
 
 ## Github Copilot Modes
 
@@ -232,23 +158,10 @@ When updating CHANGELOG.md:
 
 ## Code Quality & Testing
 
-### Pre-Test Workflow (CRITICAL)
-- **ALWAYS run ruff before testing**: After adding new tests, files, or major refactoring:
-  ```bash
-  ruff check --fix
-  ruff format
-  pytest -v
-  ```
-- This prevents having to run tests multiple times due to formatting issues
-- Ruff should be automatic before any test run
+### Testing practices
 
-### Testing Practices
-- **ALWAYS use pytest -v**: Verbose output required for proper test visibility
-- All new features require corresponding tests
-- Use `pytest.mark.parametrize` for testing multiple scenarios efficiently
-- Use `pytest.mark.skip` for tests requiring live Office interaction (with clear reasons)
-- Test files follow naming convention: `test_<module_name>.py`
-- Aim for comprehensive coverage of edge cases and error conditions
+Add regression tests for changes. Cover errors and edge cases, using
+`pytest.mark.parametrize` for related scenarios. Follow the test commands above.
 
 ### Error Handling
 - Custom exception hierarchy exists in `exceptions.py` - use appropriate exceptions:
@@ -270,11 +183,9 @@ When updating CHANGELOG.md:
 ## Release Management
 
 ### Version Numbering
-- Follow [Semantic Versioning](https://semver.org/)
-- Alpha releases: `0.4.1a1`, `0.4.1a2`, etc.
-- Beta releases: `0.4.1b1`, `0.4.1b2`, etc.
-- Release candidates: `0.4.1rc1`
-- Stable releases: `0.4.1`
+Use the Python package version in `pyproject.toml` for the core and all four wrappers.
+Pre-release suffixes are `a1`, `b1`, and `rc1` for the first alpha, beta, and release
+candidate. Git tags prefix the package version with `v`.
 
 ### Release Process
 - Pre-releases go through `dev` branch
@@ -283,8 +194,8 @@ When updating CHANGELOG.md:
 - Stable releases merge `dev` → `main`
 - Always update `pyproject.toml` version before release
 - Update CHANGELOG.md with release date
-- Use GitHub releases with appropriate templates (see `docs/development/RELEASE_PROCESS.md`)
-- Binaries are built automatically on release creation
+- Check `.github/scripts/check_release.py` for the release gate. Use the exact commit at the tip of the release branch as the target.
+- Published releases trigger the binary workflow. It checks the release before building.
 
 ### Creating GitHub Releases via `gh` CLI — CRITICAL
 
@@ -301,7 +212,8 @@ $notes = @'
 - `some-command` does something
 '@
 $notes | Set-Content -Path "$env:TEMP\release_notes.md" -Encoding UTF8
-gh release create vX.Y.Z --notes-file "$env:TEMP\release_notes.md" ...
+# For an approved stable release, use the verified tag and full commit ID.
+gh release create $releaseTag --target $releaseCommit --notes-file "$env:TEMP\release_notes.md"
 ```
 
 This applies to both `gh release create` and `gh release edit`.
@@ -318,7 +230,7 @@ This applies to both `gh release create` and `gh release edit`.
   - Each release publishes new satellite versions pinned to that exact core release
   - Users who want a newer core must upgrade the satellite package (`pip install -U excel-vba`)
   - The CI `publish-satellites` job in `publish.yaml` enforces this automatically
-- **Version alignment**: satellite version always equals core version (e.g. core `0.4.3` → satellites `0.4.3`)
+- **Version alignment**: satellite version always equals core version (e.g. core `0.6.1` → satellites `0.6.1`)
 - **Never use** `>=X.Y.Z,<X.(Y+1).0` or any other range — always `==X.Y.Z`
 
 ---
@@ -355,16 +267,16 @@ This applies to both `gh release create` and `gh release edit`.
 ### Supported Applications (Current)
 - **Excel**: Full support (VBA modules, classes, forms)
 - **Word**: Full support (VBA modules, classes, forms)
-- **Access**: In 0.6.0, `import` and `edit` update the code behind existing forms and reports with a module. Layouts and bidirectional sync of this code are unsupported.
+- Access `import` and `edit` update the code behind existing forms and reports with a module. Layouts and bidirectional sync of this code are unsupported.
 - **PowerPoint**: Full support (VBA modules, classes, forms)
 
 ### Edit Mode Sync Behavior
-- **Initial export**: All VBA code exported to files when `edit` command starts
+- **Initial export**: By default `edit` exports missing source files and preserves existing ones
 - **Default behavior**: Saving a source file updates Office. VBA editor changes stay in Office.
 - **Experimental two-way sync**: With `edit --bidirectional`, standard modules and supported document modules also sync from Office to files. Conflicting changes pause the affected module. Classes, UserForms, Access form and report code, and references are excluded.
 
 ### VBA Trust Requirement
-- All operations require "Trust access to VBA project object model" enabled
+- Excel, Word and PowerPoint need "Trust access to the VBA project object model" for VBA operations. Access needs a trusted database.
 - `check` command verifies this setting
 - Provide clear error messages when not enabled
 
@@ -372,26 +284,11 @@ This applies to both `gh release create` and `gh release edit`.
 
 ## User Communication
 
-### CLI Colorization (v0.4.1+)
-- **Color scheme**: Matches uv/ruff aesthetics (October 2025 style)
-- **Automatically disabled** when:
-  - Output is piped or redirected
-  - NO_COLOR environment variable is set
-  - `--no-color` flag is used
-  - Running in CI/CD environments (non-TTY)
-- **Runtime messages**:
-  - Success: `✓` in bold green
-  - Error: `✗` in bold red  
-  - Warning: `⚠` in bold yellow
-  - Info: cyan
-- **Help text styling**:
-  - Section headings (File Options, etc.): **bold green**
-  - Options (--file, -f): **bold cyan**
-  - Metavars (FILE, DIR): **bold blue**
-  - Commands (export, import): **bold cyan**
-  - Paths: **bold blue**
-  - Optional arguments: dimmed
-- **Implementation**: Rich library with custom theme in `console.py`
+### CLI color
+
+Use the Rich theme in `console.py`. Preserve literal paths, brackets and error codes
+in colored messages, plain text and log files. Respect `NO_COLOR`, `--no-color`
+and `--no-colour`.
 
 ### CLI Messages
 - Use clear, actionable messages
@@ -418,4 +315,4 @@ This applies to both `gh release create` and `gh release edit`.
 - Security policy documented in `SECURITY.md`
 - Report vulnerabilities via GitHub Security Advisories
 - Dependabot provides automated monitoring
-- Response timeline: 48hr initial, 7-30 day resolution target
+- Follow the response timeline in `SECURITY.md`.

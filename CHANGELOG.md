@@ -11,6 +11,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 This section covers all changes since [0.6.0](https://github.com/markuskiller/vba-edit/releases/tag/v0.6.0).
 
+### Changed
+
+- Commands now stop before opening a document if the TOML configuration contains misspelled sections, unknown keys or values of the wrong type. UTF-8 files with a byte order mark are accepted.
+- `references import --sync` requires a references list or a recognisable empty vba-edit export. Use `references = []` to explicitly request removal of all non-default references. Only the command line or `[references]` can authorise a forced sync.
+- The English and German handbooks distinguish pre-release installs from TestPyPI and stable installs from PyPI. The verification guide explains SmartScreen warnings for unsigned executables, when to stop and how to verify a release. The security contact has been corrected.
+
+### Fixed
+
+- Invalid encodings are rejected before export or editing. Source files are encoded before replacement so a failed conversion preserves the original. An explicit `--encoding` takes precedence over configured encoding detection.
+- Edit sessions recognise local paths with different capitalisation and keep tracking documents opened from a local path when Office returns a cloud URL. If an already-open cloud document cannot be matched safely, the command explains how to reopen it with `--file`.
+- Headerless modules retain code that resembles header metadata. Bidirectional editing supports non-ASCII VBA identifiers, preserves first-line indentation and writes the same CRLF line endings as one-way export.
+- Rubberduck folder filters select the same modules during export, import and watching. UserForm header requirements are checked before writing files.
+- A cancelled or failed export closes documents opened for that operation. A missing or declined non-interactive confirmation returns a failure status. An existing PowerPoint session stays open.
+- Reference imports recognise existing libraries by path and report version mismatches. Sync skips removals if an addition fails or a version differs. Empty exports now contain an explicit list.
+- Settings under `[references]` apply only to reference commands. These commands avoid unnecessary saves and release applications they started. `--with-references` resolves `{file.vbaproject}` before locating the references file.
+- Active-document placeholders resolve before directories and logs are created. Import rejects a missing source directory. Relative workbook paths work with `--xlwings`, and Config Generator correctly quotes paths containing apostrophes.
+- `check` reports failures through its exit status. Access detects multiple open databases. Office disconnects are recognised by error code across Windows languages.
+- `references` shows help when invoked alone and respects options before its subcommand. Help, console output and logs preserve literal brackets in options, paths and Windows errors. Word and PowerPoint examples use macro-enabled formats.
+- Corrected handbook guidance on xlwings, configuration and UserForm headers, and fixed image links in the package description.
+
+### Maintenance
+
+- Package and Windows binary builds share release checks. Manual wrapper recovery uses the published tag. Successive pre-releases can update the handbook branch, and handbook builds report GitHub verification failures.
+- Updated package build requirements, wrapper metadata and verification files. Binary builds require a project version and leave the licence file unchanged.
+- Unit tests no longer start Office. Integration tests check running applications before execution and limit cleanup to test documents and instances. Updated contributor instructions and regression coverage.
+- CI now checks release scripts, handbook commands and more Python files for formatting. Removed unused helpers.
+
 ## [0.6.0] - 2026-12-19
 
 ### Added

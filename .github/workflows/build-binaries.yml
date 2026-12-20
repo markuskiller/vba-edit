@@ -4,8 +4,6 @@ on:
   release:
     types: [published]
   workflow_dispatch:
-  # push:
-  #   branches: [dev]  # TEMPORARY: Commented out after workflow confirmed stable
 
 permissions:
   contents: write      # Required to upload release assets
@@ -32,12 +30,18 @@ jobs:
     steps:
     - name: Checkout code
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ github.sha }}
       
     - name: Set up Python
       uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: ${{ env.PYTHON_VERSION }}
         
+    - name: Validate release before building binaries
+      if: github.event_name == 'release'
+      run: python .github/scripts/check_release.py
+
     - name: Install uv
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       
@@ -78,8 +82,8 @@ jobs:
       with:
         subject-path: 'dist/*.exe'
     
-    - name: Upload binaries as artifacts (for manual runs and push)
-      if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    - name: Upload binaries as artifacts for manual runs
+      if: github.event_name == 'workflow_dispatch'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: windows-binaries-unsigned

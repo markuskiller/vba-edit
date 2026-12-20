@@ -141,24 +141,37 @@ jobs:
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         ref: ${{ github.sha }}
+        fetch-depth: 0  # Git must be able to verify the previous prerelease is an ancestor.
     - name: Advance the Read the Docs prerelease branch without force
       run: git push origin HEAD:refs/heads/prerelease
 
   publish-satellites-manual:
     if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: release
     env:
       SATELLITE_PKGS: "excel-vba word-vba powerpoint-vba access-vba"
       RELEASE_VERSION: ${{ inputs.version }}
 
     steps:
-    - name: Check out code
+    # Earlier tags predate the recovery gate. Keep the gate separate from the release sources.
+    - name: Check out the recovery gate
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         ref: ${{ github.sha }}
+        path: gate
+        persist-credentials: false
+
+    - name: Check out the stable release
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: refs/tags/${{ startsWith(inputs.version, 'v') && inputs.version || format('v{0}', inputs.version) }}
+        path: release
 
     - name: Validate release before building packages
-      run: python .github/scripts/check_release.py
+      run: python ../gate/.github/scripts/check_release.py
 
     - name: Install uv
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -197,5 +210,5 @@ jobs:
     - name: Publish satellites to PyPI
       uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
       with:
-        packages-dir: satellite-dist/
+        packages-dir: release/satellite-dist/
         attestations: true

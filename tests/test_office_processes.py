@@ -1,8 +1,19 @@
 """Tests for the cleanup that closes only the Office applications the tests started."""
 
-import subprocess
+import shlex
+from pathlib import Path
+from unittest.mock import Mock
 
-from tests import office_processes
+import pytest
+import win32com.client
+
+from tests import (
+    conftest,
+    office_processes,
+    test_reference_manager_integration,
+    test_reference_manager_word_integration,
+)
+from tests.cli import helpers, test_excel_integration
 
 
 def test_lists_only_office_processes_of_the_own_windows_session(monkeypatch):
@@ -22,45 +33,137 @@ def test_lists_only_office_processes_of_the_own_windows_session(monkeypatch):
     assert office_processes.running_office_pids() == {100: "EXCEL.EXE", 101: "WINWORD.EXE"}
 
 
-def test_closes_only_applications_started_after_the_session_began(monkeypatch):
+def test_default_marker_selection_excludes_live_tests(pytestconfig):
+    opts = pytestconfig.getini("addopts")
+    assert opts[opts.index("-m") + 1] == "not integration and not gui"
+
+
+def test_agent_test_commands_explicitly_use_the_ci_selection():
+    instructions = Path(__file__).parents[1] / ".github" / "copilot-instructions.md"
     commands = []
+    for block in instructions.read_text(encoding="utf-8").split("```")[1::2]:
+        for line in block.splitlines():
+            if "pytest" in line.split():
+                commands.append(shlex.split(line))
 
-    def fake_run(command, **_kwargs):
-        commands.append(command)
-        return subprocess.CompletedProcess(command, 0, stdout="SUCCESS", stderr="")
-
-    monkeypatch.setattr(office_processes, "running_office_pids", lambda: {100: "EXCEL.EXE", 200: "EXCEL.EXE"})
-    monkeypatch.setattr(office_processes.subprocess, "run", fake_run)
-
-    closed = office_processes.close_office_apps_started_since({100: "EXCEL.EXE"})
-
-    assert commands == [["taskkill", "/F", "/PID", "200", "/T"]]
-    assert closed == ["EXCEL.EXE (PID 200)"]
+    assert commands
+    for command in commands:
+        args = command[command.index("pytest") + 1 :]
+        assert args[args.index("-m") + 1] == "not integration and not gui"
+        assert "|" not in args
 
 
-def test_closes_nothing_when_the_starting_state_is_unknown(monkeypatch):
-    monkeypatch.setattr(office_processes, "running_office_pids", lambda: {200: "EXCEL.EXE"})
-    monkeypatch.setattr(office_processes.subprocess, "run", lambda *_a, **_k: 1 / 0)
+def test_only_selected_integration_items_require_office_check(monkeypatch):
+    check = Mock(return_value=(False, "Excel running"))
+    monkeypatch.setattr(helpers, "check_office_apps_are_safe_to_use", check)
+    config = Mock()
+    config.option.collectonly = False
+    config.getoption.return_value = "all"
+    item = Mock()
+    item.get_closest_marker.return_value = None
+    conftest.pytest_collection_modifyitems(config, [item])
+    check.assert_not_called()
 
-    assert office_processes.close_office_apps_started_since(None) == []
+    item.get_closest_marker.side_effect = lambda name: name == "integration"
+    with pytest.raises(pytest.exit.Exception, match="Excel running"):
+        conftest.pytest_collection_modifyitems(config, [item])
+    check.assert_called_once_with()
 
 
-def test_closes_nothing_when_processes_cannot_be_listed(monkeypatch):
-    def broken():
-        raise OSError("enumeration failed")
-
-    monkeypatch.setattr(office_processes, "running_office_pids", broken)
-    monkeypatch.setattr(office_processes.subprocess, "run", lambda *_a, **_k: 1 / 0)
-
-    assert office_processes.office_pids_at_session_start() is None
-    assert office_processes.close_office_apps_started_since({}) == []
+@pytest.mark.parametrize("process", ["EXCEL.EXE", "WINWORD.EXE", "POWERPNT.EXE", "MSACCESS.EXE"])
+def test_blocks_integration_with_running_office(monkeypatch, process):
+    monkeypatch.delenv("PYTEST_ALLOW_OFFICE_FORCE_QUIT", raising=False)
+    monkeypatch.setattr(office_processes, "running_office_pids", lambda: {123: process})
+    safe, message = helpers.check_office_apps_are_safe_to_use()
+    assert not safe
+    assert process in message
 
 
-def test_reports_only_processes_that_were_actually_closed(monkeypatch):
-    def fake_run(command, **_kwargs):
-        return subprocess.CompletedProcess(command, 128, stdout="", stderr="not found")
+def test_blocks_integration_when_processes_cannot_be_listed(monkeypatch):
+    monkeypatch.delenv("PYTEST_ALLOW_OFFICE_FORCE_QUIT", raising=False)
+    monkeypatch.setattr(office_processes, "running_office_pids", Mock(side_effect=OSError("enumeration failed")))
+    safe, message = helpers.check_office_apps_are_safe_to_use()
+    assert not safe
+    assert "enumeration failed" in message
 
-    monkeypatch.setattr(office_processes, "running_office_pids", lambda: {200: "WINWORD.EXE"})
-    monkeypatch.setattr(office_processes.subprocess, "run", fake_run)
 
-    assert office_processes.close_office_apps_started_since({}) == []
+@pytest.mark.parametrize(
+    "fixture, progid, collection",
+    [
+        (test_reference_manager_integration.excel_app, "Excel.Application", "Workbooks"),
+        (test_reference_manager_word_integration.word_app, "Word.Application", "Documents"),
+    ],
+)
+@pytest.mark.parametrize("other_documents", [0, 1])
+def test_reference_fixtures_quit_only_empty_private_instances(
+    monkeypatch, fixture, progid, collection, other_documents
+):
+    private = Mock()
+    monkeypatch.setattr(win32com.client, "DispatchEx", private)
+    documents = getattr(private.return_value, collection)
+    documents.Count = other_documents
+    instance = fixture.__wrapped__()
+    assert getattr(next(instance), collection) is documents
+    private.assert_called_once_with(progid)
+    instance.close()
+    documents.assert_not_called()
+    assert private.return_value.Quit.call_count == (0 if other_documents else 1)
+
+
+def test_cleanup_leaves_unrelated_documents_alone(monkeypatch):
+    app = Mock()
+    app.Workbooks.Count = 1
+    # Prevent a loop even if cleanup tries to close every workbook.
+    app.Workbooks.return_value.Close.side_effect = RuntimeError("unexpected close")
+    monkeypatch.setattr(helpers, "_app_instances", {"excel": app})
+    helpers.cleanup_all_apps()
+    app.Workbooks.assert_not_called()
+    app.Quit.assert_not_called()
+    assert not helpers._app_instances
+
+
+def test_cli_fixture_closes_only_its_own_document(tmp_path):
+    target_path = tmp_path / "test.docm"
+    unrelated = Mock(FullName=str(tmp_path / "other.docm"))
+    target = Mock(FullName=str(target_path))
+    app = Mock(Documents=[unrelated, target])
+
+    helpers._close_test_document(app, "word", target_path)
+
+    unrelated.Close.assert_not_called()
+    target.Close.assert_called_once_with(SaveChanges=False)
+
+
+def test_cli_fixture_leaves_another_access_database_open(tmp_path):
+    app = Mock()
+    app.CurrentDb.return_value.Name = str(tmp_path / "other.accdb")
+    helpers._close_test_document(app, "access", tmp_path / "test.accdb")
+    app.CloseCurrentDatabase.assert_not_called()
+
+
+def test_cli_cleanup_quits_only_cached_empty_instances(monkeypatch):
+    excel = Mock()
+    excel.Workbooks.Count = 0
+    monkeypatch.setattr(helpers, "_app_instances", {"excel": excel})
+    monkeypatch.setattr(office_processes, "running_office_pids", Mock(side_effect=AssertionError("No PID sweeps")))
+    helpers.cleanup_all_apps()
+    excel.Quit.assert_called_once_with()
+
+
+def test_private_excel_does_not_run_workbook_event_macros():
+    excel = Mock()
+    helpers._configure_app(excel, "excel")
+    assert excel.EnableEvents is False
+
+
+def test_generated_workbook_events_do_not_require_an_interactive_response():
+    code = test_excel_integration.TestExcelDataFidelity().generate_test_code_thisworkbook()
+    assert "Workbook_BeforeClose" in code
+    assert "msgbox" not in code.lower()
+
+
+def test_private_access_keeps_macro_security():
+    app = Mock(AutomationSecurity=3)
+    helpers._configure_app(app, "access")
+    assert app.AutomationSecurity == 3
+    assert not helpers._app_instances

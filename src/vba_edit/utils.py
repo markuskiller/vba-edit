@@ -40,8 +40,12 @@ class StripRichMarkupFormatter(logging.Formatter):
     This ensures log files contain clean, readable text without markup artifacts.
     """
 
-    # Pattern to match Rich markup tags like [tag], [/tag], [tag attr]
-    RICH_MARKUP_PATTERN = re.compile(r"\[/?[a-z_]+(?:\s+[^\]]+)?\]", re.IGNORECASE)
+    # Restrict stripping to the paired styles used by our messages.
+    RICH_MARKUP_PATTERN = re.compile(
+        r"\[(bold(?: (?:blue|red|yellow|cyan))?|dim|green|cyan|red|yellow|blue|success|error|warning|info|"
+        r"path|file|command|option|action|number|heading|usage|metavar|choices|tech)\](.*?)\[/\1\]",
+        re.DOTALL,
+    )
 
     def format(self, record: logging.LogRecord) -> str:
         """Format the log record, stripping Rich markup from the message.
@@ -56,12 +60,13 @@ class StripRichMarkupFormatter(logging.Formatter):
         formatted_msg = super().format(record)
 
         # Strip Rich markup from the formatted message
-        formatted_msg = self.RICH_MARKUP_PATTERN.sub("", formatted_msg)
+        while self.RICH_MARKUP_PATTERN.search(formatted_msg):
+            formatted_msg = self.RICH_MARKUP_PATTERN.sub(r"\2", formatted_msg)
 
         return formatted_msg
 
 
-class SemanticLogFormatter(logging.Formatter):
+class SemanticLogFormatter(StripRichMarkupFormatter):
     """Logging formatter that adds semantic colorization to log messages.
 
     This formatter intelligently colorizes log output based on content:
@@ -85,14 +90,10 @@ class SemanticLogFormatter(logging.Formatter):
         Returns:
             Formatted log string with Rich markup for colorization
         """
-        # CRITICAL: Get the formatted message FIRST (this applies % formatting if needed)
-        # This ensures we work with the final message text, not the template
-        formatted_msg = super().format(record)
+        from rich.markup import escape
 
-        # Strip any existing [warning], [command] tags from exception messages
-        # These come from exceptions.py and should be replaced with semantic colors
-        formatted_msg = formatted_msg.replace("[warning]", "").replace("[/warning]", "")
-        formatted_msg = formatted_msg.replace("[command]", "").replace("[/command]", "")
+        # Escape paths and exception text before adding our own semantic styles.
+        formatted_msg = escape(super().format(record))
 
         # Apply semantic colorization patterns in order:
         # 1. Paths FIRST (so keywords inside paths won't be matched)
@@ -237,12 +238,13 @@ class SemanticLogFormatter(logging.Formatter):
         return "".join(result)
 
 
-def confirm_action(message: str, default: bool = False) -> bool:
+def confirm_action(message: str, default: bool = False, *, require_input: bool = False) -> bool:
     """Prompt user for yes/no confirmation.
 
     Args:
         message: The confirmation message to display
         default: Default answer if user just presses Enter (True=yes, False=no)
+        require_input: Fail a command if its confirmation cannot be read.
 
     Returns:
         bool: True if user confirms, False otherwise
@@ -252,8 +254,13 @@ def confirm_action(message: str, default: bool = False) -> bool:
 
     while True:
         try:
+            if sys.stdin is None:
+                raise EOFError
             response = input(prompt).strip().lower()
 
+            if require_input and response in ("", "n", "no") and not sys.stdin.isatty():
+                logger.error("No affirmative response on standard input. Operation cancelled.")
+                sys.exit(1)
             if not response:  # User pressed Enter
                 return default
 
@@ -264,7 +271,10 @@ def confirm_action(message: str, default: bool = False) -> bool:
             else:
                 print("Please enter 'y' or 'n'")
 
-        except (EOFError, KeyboardInterrupt):
+        except (EOFError, KeyboardInterrupt, OSError) as exc:
+            if require_input:
+                logger.error("Confirmation unavailable. Operation cancelled.")
+                sys.exit(130 if isinstance(exc, KeyboardInterrupt) else 1)
             print()  # New line after ^C
             return False
 
@@ -423,9 +433,6 @@ def is_vba_access_error(error: Exception) -> bool:
                     "-2147188160",  # "trust access to POWERPOINT VBA project object model"
                 ]
             )
-        # Catch ACCESS VBA error or any other Office app error
-        elif isinstance(error.args[2], tuple) and str(error.args[2][3]).lower().endswith(".chm"):
-            return True
     except (IndexError, AttributeError):
         pass
 
@@ -660,6 +667,16 @@ class VBAFileChangeHandler:
                     self.logger.warning(f"Failed to remove temporary file {temp_file}: {e}")
 
 
+def _local_document_path(full_name: str) -> str:
+    """File and log placeholders require a local path, even for synced documents."""
+    if full_name.casefold().startswith(("https://", "http://")):
+        raise ApplicationError(
+            "Office reports a cloud URL for the active document. Save and close it, "
+            "then rerun with --file and the local path in your synced folder."
+        )
+    return full_name
+
+
 @error_handler
 def get_active_office_document(app_type: str) -> str:
     """Get the path of the currently active Office document.
@@ -695,7 +712,7 @@ def get_active_office_document(app_type: str) -> str:
             active_doc = getattr(app, collection_name)
             if not active_doc:
                 raise ApplicationError("No Access database is currently open")
-            return getattr(active_doc, active_doc_property)
+            return _local_document_path(getattr(active_doc, active_doc_property))
 
         elif app_type == "powerpoint":
             if not app.Windows.Count:
@@ -713,7 +730,7 @@ def get_active_office_document(app_type: str) -> str:
             if not active_doc:
                 raise ApplicationError("Could not get active PowerPoint presentation")
 
-            return active_doc.FullName
+            return _local_document_path(active_doc.FullName)
 
         # Handle Word, Excel, and PowerPoint
         collection = getattr(app, collection_name)
@@ -724,7 +741,7 @@ def get_active_office_document(app_type: str) -> str:
         if not active_doc:
             raise ApplicationError(f"Could not get active {app_type.capitalize()} document")
 
-        doc_path = active_doc.FullName
+        doc_path = _local_document_path(active_doc.FullName)
         logger.debug(f"Found active document: {doc_path}")
         return doc_path
 
@@ -1067,7 +1084,7 @@ class CheckPowerPointApp(OfficeApp):
             return (type(e), str(e), getattr(e, "args", None))
 
 
-def check_office_app(app: OfficeApp) -> None:
+def check_office_app(app: OfficeApp) -> bool:
     """Check VBA access for an Office application."""
     logger.info(f"Result of MS {app.app_name.title()} VBA project model Trust Access check:")
     try:
@@ -1096,15 +1113,17 @@ def check_office_app(app: OfficeApp) -> None:
                     f"--> VBA project model access seems to be disabled (enable Trust Access in the MS {app.app_name.title()} Trust Center)"
                 )
 
-        else:
-            logger.info("--> VBA project model access is enabled (no further action needed)")
+            return False
+        logger.info("--> VBA project model access is enabled (no further action needed)")
+        return True
     except Exception as e:
         logger.warning(f"Failed to check {app.app_name}: {e}")
+        return False
     finally:
         app.cleanup()
 
 
-def check_vba_trust_access(app_name: Optional[str] = None) -> None:
+def check_vba_trust_access(app_name: Optional[str] = None) -> bool:
     if not app_name:
         app_name = "Office applications"
     logger.info(f"Checking VBA Trust Access errors for MS {app_name.title()} ...")
@@ -1124,13 +1143,16 @@ def check_vba_trust_access(app_name: Optional[str] = None) -> None:
             apps = [app_classes[app_name.lower()]()]
         else:
             logger.warning(f"Unsupported application name: {app_name}")
-            return
+            return False
     else:
         apps = [cls() for cls in app_classes.values()]
 
+    passed = True
     for app in apps:
-        check_office_app(app)
+        if not check_office_app(app):
+            passed = False
         logger.info("\n")
+    return passed
 
 
 def show_workflow_diagram() -> None:

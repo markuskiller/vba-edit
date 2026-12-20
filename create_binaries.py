@@ -1,6 +1,7 @@
 import argparse
 import os
 import sys
+import tomllib
 from datetime import date
 from pathlib import Path
 
@@ -40,16 +41,14 @@ def create_build_config():
     }
 
 
-def get_version():
+def get_version() -> str:
     """Extract version from pyproject.toml."""
-    import tomllib
-
     pyproject_path = Path(__file__).parent / "pyproject.toml"
-    if pyproject_path.exists():
-        with open(pyproject_path, "rb") as f:
-            data = tomllib.load(f)
-            return data.get("project", {}).get("version", "0.4.0")
-    return "0.4.0"
+    with pyproject_path.open("rb") as f:
+        version = tomllib.load(f).get("project", {}).get("version")
+    if not isinstance(version, str) or not version.strip():
+        raise ValueError(f"Missing project version in {pyproject_path}")
+    return version
 
 
 def get_copyright_year() -> str:
@@ -59,25 +58,6 @@ def get_copyright_year() -> str:
     if current_year > start_year:
         return f"{start_year}-{current_year}"
     return str(start_year)
-
-
-def update_license_year() -> None:
-    """Patch the LICENSE file's copyright year range to include the current year."""
-    import re
-
-    license_path = Path(__file__).parent / "LICENSE"
-    if not license_path.exists():
-        return
-    text = license_path.read_text(encoding="utf-8")
-    updated = re.sub(
-        r"(Copyright \(c\) \d{4})(?: - \d{4})?(, Markus Killer)",
-        lambda m: f"{m.group(1)} - {date.today().year}{m.group(2)}",
-        text,
-        count=1,
-    )
-    if updated != text:
-        license_path.write_text(updated, encoding="utf-8")
-        print(f"Updated LICENSE copyright year to {date.today().year}.")
 
 
 def create_version_file(exe_name: str, app_description: str, output_dir: str = "."):
@@ -225,7 +205,7 @@ Examples:
     python create_binaries.py --apps excel      # Build only excel-vba.exe
     python create_binaries.py --apps word excel # Build word-vba.exe and excel-vba.exe
     python create_binaries.py --list            # List available applications
-    python create_binaries.py --debug           # Build with debug info (no UPX compression)
+    python create_binaries.py --debug           # Build with debug information
     python create_binaries.py --no-upx          # Build without UPX (avoids antivirus false positives)
         """,
     )
@@ -254,9 +234,6 @@ Examples:
     parser.add_argument("--output-dir", help="Specify output directory for executables (default: dist/)")
 
     args = parser.parse_args()
-
-    # Update LICENSE copyright year automatically
-    update_license_year()
 
     # Handle --list option
     if args.list:

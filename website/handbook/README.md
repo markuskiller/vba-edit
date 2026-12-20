@@ -47,8 +47,11 @@ handbook change.
 [build_rtd.py](build_rtd.py) converts the checked-out source pages in `website/public/` to temporary
 MyST files, builds with Sphinx warnings treated as errors and checks links, fragments, interactive controls
 and recordings. It writes `index.html`, chapters and assets directly under `$READTHEDOCS_OUTPUT/html/`.
-The version label comes from `READTHEDOCS_GIT_IDENTIFIER` and the canonical base URL comes from
-`READTHEDOCS_CANONICAL_URL`. Read the Docs adds its flyout on the live site.
+The stable version comes from the Git tag in `READTHEDOCS_GIT_IDENTIFIER`. For the rolling
+`prerelease` branch the build reads the package version from the checked-out `pyproject.toml`.
+It fills the `<!-- edition -->` markers in both languages, pins the changelog, release links and
+installation commands, and checks the rendered pages. Keep historical release notes unchanged.
+The canonical base URL comes from `READTHEDOCS_CANONICAL_URL`. Read the Docs adds its flyout on the live site.
 
 To reproduce a hosted build locally in PowerShell, run from the repository root with Python 3.13 and uv.
 
@@ -96,14 +99,18 @@ as the default and leave the separate `0.5.1` archive active in both languages.
 
 ### Rolling pre-release
 
-1. Update the core and all four wrappers, both language versions of the handbook and the
-   single **Unreleased** changelog section. Wait for the checks on `dev`.
+1. Update the version in the root `pyproject.toml` and in the Excel, Word, PowerPoint and Access
+   wrappers. Check both languages and the single **Unreleased** changelog section. To preview the
+   exact installation commands offline, set both `READTHEDOCS_GIT_IDENTIFIER` and
+   `READTHEDOCS_VERSION` to `prerelease` and run the build above with `--both`. Wait for the checks on `dev`.
 2. Publish a GitHub **pre-release** with a new tag such as `v0.6.1a1` targeting the current
    `dev` commit. A draft, a branch push or a tag alone cannot publish a pre-release.
 3. The publish workflow verifies the tag, package version and branch, uploads the core and
    wrappers to TestPyPI, then fast-forwards the `prerelease` branch to the same commit.
    Never push to `prerelease` by hand.
-4. Check the matching version in `/en/prerelease/` and `/de/prerelease/`. Both translations
+4. Check the pre-release label and the pinned TestPyPI wheel in the **Install** chapter of
+   `/en/prerelease/` and `/de/prerelease/`. Confirm that the stable commands remain labelled
+   separately and that the default examples use the installed package. Both translations
    share one rolling entry in the picker. Keep old Git tags and retire superseded GitHub
    pre-release listings. Do not activate individual alpha, beta or RC tags on Read the Docs.
 

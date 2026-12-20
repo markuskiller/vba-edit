@@ -7,9 +7,18 @@ Related: Issue #43, Issue #46 (xlsb-specific manifestation)
 Fixed in v0.4.2
 """
 
+import logging
+
 import pytest
-from io import StringIO
 from rich.markup import MarkupError
+
+
+@pytest.fixture
+def isolated_logging(monkeypatch):
+    """Keep setup_logging from replacing pytest's handlers for later tests."""
+    root = logging.getLogger()
+    monkeypatch.setattr(root, "handlers", [])
+    monkeypatch.setattr(root, "level", root.level)
 
 
 class TestRichIntegration:
@@ -19,21 +28,12 @@ class TestRichIntegration:
         """Verify main console has HelpTextHighlighter for help text."""
         from vba_edit.console import console
 
-        # In CI/non-TTY, console might be DummyConsole (no highlighter attribute)
-        if not hasattr(console, "highlighter"):
-            pytest.skip("DummyConsole in use (CI/non-TTY environment)")
+        from vba_edit.console import HelpTextHighlighter
 
-        # Console has single highlighter attribute, not plural
-        if console.highlighter is not None:
-            highlighter_name = console.highlighter.__class__.__name__
-            # Main console SHOULD have HelpTextHighlighter for help text formatting
-            assert "HelpTextHighlighter" in highlighter_name, (
-                "console should have HelpTextHighlighter for help text formatting"
-            )
+        assert isinstance(console.highlighter, HelpTextHighlighter)
 
-    def test_logging_setup_creates_handler(self):
+    def test_logging_setup_creates_handler(self, isolated_logging):
         """Verify setup_logging creates logging handler."""
-        import logging
         from vba_edit.utils import setup_logging
 
         # Setup logging (creates internal logging_console and handlers)
@@ -54,9 +54,8 @@ class TestRichIntegration:
             "Should have RichHandler (TTY) or StreamHandler (non-TTY) for console output"
         )
 
-    def test_logging_with_problematic_extensions(self):
+    def test_logging_with_problematic_extensions(self, isolated_logging):
         """Test logging with extensions that could trigger MarkupError."""
-        import logging
         from vba_edit.utils import setup_logging
 
         # Setup logging
@@ -78,41 +77,24 @@ class TestRichIntegration:
             except MarkupError:
                 pytest.fail(f"MarkupError raised for message: {msg}")
 
-    def test_print_exception_disables_markup_parsing(self):
-        """Verify print_exception() doesn't parse exception text as markup."""
-        from vba_edit.console import print_exception
-        import sys
-        from io import StringIO as PyStringIO
-
-        # Create exception with markup-like text
-        test_exceptions = [
+    @pytest.mark.parametrize(
+        "exception",
+        [
             ValueError("File [bold]test.xlsb[/bold] not found"),
             RuntimeError("Path contains [/test] brackets"),
-            IOError("Cannot open file[test].xls"),
-        ]
+            OSError("Cannot open file[test].xls"),
+        ],
+    )
+    def test_print_exception_disables_markup_parsing(self, exception, capsys):
+        """Exception output preserves bracketed text literally."""
+        from vba_edit.console import print_exception
 
-        for exc in test_exceptions:
-            # Should not raise MarkupError during exception printing
-            # Note: print_exception() prints to stderr, not console.file
-            old_stderr = sys.stderr
-            try:
-                sys.stderr = PyStringIO()
-                print_exception(exc)
-                # Verify exception was printed (contains exception text)
-                assert "File" in str(exc) or "Path" in str(exc) or "Cannot" in str(exc)
-            except MarkupError:
-                pytest.fail(f"MarkupError raised when printing exception: {exc}")
-            finally:
-                sys.stderr = old_stderr
+        print_exception(exception)
+        assert capsys.readouterr().err.strip() == str(exception)
 
-    def test_console_messages_preserve_literal_brackets(self):
+    def test_console_messages_preserve_literal_brackets(self, capsys):
         """Verify console messages preserve literal brackets like [CTRL+S]."""
         from vba_edit.console import console
-
-        # Capture output
-        buffer = StringIO()
-        original_file = console.file
-        console.file = buffer
 
         # Messages with literal brackets
         test_messages = [
@@ -124,21 +106,16 @@ class TestRichIntegration:
         for msg in test_messages:
             console.print(msg, markup=False)  # Print without markup parsing
 
-        console.file = original_file
-        output = buffer.getvalue()
+        output = capsys.readouterr().out
 
         # Literal brackets should be preserved
         assert "[CTRL+S]" in output, "Literal [CTRL+S] should be preserved"
-        assert "[1]" in output or "test" in output, "Brackets in paths should be preserved"
+        assert "[1]" in output, "Brackets in paths should be preserved"
         assert "[.xlsb]" in output, "Extension brackets should be preserved"
 
-    def test_xlsb_extension_safe_in_console_output(self):
+    def test_xlsb_extension_safe_in_console_output(self, capsys):
         """Specifically test .xlsb extension that caused Issue #46."""
         from vba_edit.console import console
-
-        buffer = StringIO()
-        original_file = console.file
-        console.file = buffer
 
         # The problematic case from Issue #46
         xlsb_messages = [
@@ -155,19 +132,14 @@ class TestRichIntegration:
             except MarkupError:
                 pytest.fail(f"MarkupError on .xlsb message: {msg}")
 
-        console.file = original_file
-        output = buffer.getvalue()
+        output = capsys.readouterr().out
 
         # Should contain .xlsb references
         assert ".xlsb" in output, "Output should contain .xlsb references"
 
-    def test_all_excel_extensions_safe_in_console(self):
+    def test_all_excel_extensions_safe_in_console(self, capsys):
         """Test all Excel extensions are safe in console output."""
         from vba_edit.console import console
-
-        buffer = StringIO()
-        original_file = console.file
-        console.file = buffer
 
         # All Excel macro-enabled formats
         extensions = [".xlsm", ".xlsb", ".xls", ".xltm", ".xlt", ".xlam", ".xla"]
@@ -179,39 +151,14 @@ class TestRichIntegration:
             except MarkupError:
                 pytest.fail(f"MarkupError on extension: {ext}")
 
-        console.file = original_file
-        output = buffer.getvalue()
+        output = capsys.readouterr().out
 
         # All extensions should appear in output
         for ext in extensions:
             assert ext in output, f"Extension {ext} should appear in output"
 
-    def test_disable_colors_function_works(self):
-        """Test that disable_colors() properly disables Rich markup."""
-        from vba_edit.console import console, disable_colors
-
-        # Call disable_colors
-        disable_colors()
-
-        # Capture output
-        buffer = StringIO()
-        original_file = console.file
-        console.file = buffer
-
-        # Print with Rich markup
-        console.print("[bold]test[/bold] [cyan]message[/cyan]")
-
-        console.file = original_file
-        output = buffer.getvalue()
-
-        # Should NOT contain Rich markup tags (they should be stripped or not rendered)
-        # The actual text should still be present
-        assert "test" in output, "Text content should be present"
-        assert "message" in output, "Text content should be present"
-
     def test_semantic_log_formatter_handles_paths(self):
         """Test SemanticLogFormatter handles file paths correctly."""
-        import logging
         from vba_edit.utils import SemanticLogFormatter
 
         # Create formatter
@@ -258,15 +205,9 @@ class TestRichIntegration:
 class TestConsoleOutputStability:
     """Test console output functions handle edge cases gracefully."""
 
-    def test_info_with_special_chars(self):
+    def test_info_with_special_chars(self, capsys):
         """Test info() handles special characters safely."""
         from vba_edit.console import info
-
-        buffer = StringIO()
-        from vba_edit.console import console
-
-        original_file = console.file
-        console.file = buffer
 
         # Info messages with special characters
         test_messages = [
@@ -282,17 +223,13 @@ class TestConsoleOutputStability:
             except Exception as e:
                 pytest.fail(f"info() raised {type(e).__name__} on message: {msg}")
 
-        console.file = original_file
+        output = capsys.readouterr().out
+        for message in test_messages:
+            assert message in output
 
-    def test_success_with_file_paths(self):
+    def test_success_with_file_paths(self, capsys):
         """Test success() handles file paths correctly."""
         from vba_edit.console import success
-
-        buffer = StringIO()
-        from vba_edit.console import console
-
-        original_file = console.file
-        console.file = buffer
 
         # Success messages with file paths
         paths = [
@@ -307,21 +244,14 @@ class TestConsoleOutputStability:
             except Exception as e:
                 pytest.fail(f"success() raised {type(e).__name__} on path: {path}")
 
-        console.file = original_file
-        output = buffer.getvalue()
+        output = capsys.readouterr().out
 
         # Success indicator should be present
         assert "✓" in output or "SUCCESS" in output.upper(), "Success output should contain success indicator"
 
-    def test_warning_with_brackets(self):
+    def test_warning_with_brackets(self, capsys):
         """Test warning() handles bracket characters safely."""
         from vba_edit.console import warning
-
-        buffer = StringIO()
-        from vba_edit.console import console
-
-        original_file = console.file
-        console.file = buffer
 
         # Warning messages with brackets
         warnings = [
@@ -336,12 +266,7 @@ class TestConsoleOutputStability:
             except Exception as e:
                 pytest.fail(f"warning() raised {type(e).__name__} on message: {msg}")
 
-        console.file = original_file
-        output = buffer.getvalue()
+        output = capsys.readouterr().out
 
         # Warning indicator should be present
         assert "⚠" in output or "WARNING" in output.upper(), "Warning output should contain warning indicator"
-
-
-if __name__ == "__main__":
-    pytest.main([__file__, "-v"])

@@ -68,6 +68,7 @@ PS C:\Projects\budget&gt; excel-vba edit -f Budget.xlsm --vba-directory src --bi
 
 ~~~{raw} html
 <p>Ausgeschlossene Komponenten bleiben während der Sitzung unberührt. Um sie zu ändern, beende die Sitzung und verwende <code data-fixed="">import</code> oder <code data-fixed="">edit</code> mit Synchronisation in eine Richtung.</p>
+<p>Modulnamen dürfen auch Buchstaben ausserhalb des ASCII-Zeichensatzes enthalten, etwa <code data-fixed="">Grüsse</code>. Welche Namen Office akzeptiert, hängt von der Windows-Codepage ab. Eignet sich ein Name nicht als sicherer Dateiname, warnt vba-edit und überspringt dieses Modul.</p>
 ~~~
 
 ## Wann pausiert die Synchronisation?

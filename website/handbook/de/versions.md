@@ -1,7 +1,7 @@
 # Versionen
 
 ~~~{raw} html
-<p>Dieses Handbuch beschreibt <strong>0.6.0</strong>. Die Kennzeichnung <span class="badge new">0.6</span> weist auf Funktionen hin, die mit dieser Version hinzugekommen sind. Die vollständige Versionsgeschichte findest du im <a href="https://github.com/markuskiller/vba-edit/blob/v0.6.0/CHANGELOG.md">Änderungsprotokoll</a>.</p>
+<p>Dieses Handbuch beschreibt vba-edit<!-- edition -->. Die Kennzeichnung <span class="badge new">0.6</span> weist auf Funktionen hin, die mit 0.6.0 hinzugekommen sind. Die vollständige Versionsgeschichte findest du im <a href="https://github.com/markuskiller/vba-edit/blob/main/CHANGELOG.md">Änderungsprotokoll</a>.</p>
 ~~~
 
 ## Neu in 0.6.0

@@ -2,13 +2,10 @@
 
 import pytest
 
-from vba_edit.cli_common import (
-    CONFIG_KEY_VERBOSE,
-    CONFIG_SECTION_GENERAL,
-)
+from vba_edit.office_cli import OfficeVBACLI
 from vba_edit.office_vba import OFFICE_MACRO_EXTENSIONS
 
-from .helpers import CLITester, temp_office_doc
+from .helpers import CLITester
 
 
 class TestCLIBasic:
@@ -51,8 +48,8 @@ class TestCLIBasic:
         assert "--rubberduck-folders" in result.stdout
 
         # Test that the option is accepted
-        result = cli.run(["export", "--rubberduck-folders", "--help"])
-        assert result.returncode == 0
+        args = OfficeVBACLI(vba_app).create_cli_parser().parse_args(["export", "--rubberduck-folders"])
+        assert args.rubberduck_folders is True
 
     @pytest.mark.office
     def test_config_option_available(self, vba_app):
@@ -66,18 +63,12 @@ class TestCLIBasic:
             assert result.returncode == 0
 
     @pytest.mark.office
-    def test_config_option_with_commands(self, vba_app, tmp_path):
-        """Test --conf option works with all commands."""
-        cli = CLITester(f"{vba_app}-vba")
-
-        config_content = f"""
-[{CONFIG_SECTION_GENERAL}]
-{CONFIG_KEY_VERBOSE} = true
-"""
-        config_file = tmp_path / "test.toml"
-        config_file.write_text(config_content, encoding="utf-8")
-
-        # Test with each command
-        for cmd in ["export", "import", "edit"]:
-            result = cli.run([cmd, "--conf", str(config_file), "--help"])
-            assert result.returncode == 0, f"Command {cmd} failed with --conf option"
+    @pytest.mark.parametrize("command", ["export", "import", "edit"])
+    def test_config_option_with_commands(self, command, run_cli, cli_document, tmp_path):
+        """Every VBA command loads the document and verbose flag from the config."""
+        config = tmp_path / "test.toml"
+        config.write_text(f"[general]\nfile = '{cli_document}'\nverbose = true\n", encoding="utf-8")
+        args = run_cli(command, "--conf", config)
+        assert args.command == command
+        assert args.file == str(cli_document)
+        assert args.verbose is True

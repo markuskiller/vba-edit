@@ -17,24 +17,8 @@ class TestXLSBFormat:
 
     @pytest.fixture(scope="class")
     def excel_app(self):
-        """Get Excel application instance."""
-        import os
-        from tests.cli.helpers import check_excel_is_safe_to_use
-
-        # Check environment variable override
-        allow_force_quit = os.environ.get("PYTEST_ALLOW_EXCEL_FORCE_QUIT", "0") == "1"
-
-        if not allow_force_quit:
-            # Check if it's safe to proceed
-            is_safe, message = check_excel_is_safe_to_use()
-            if not is_safe:
-                pytest.skip(
-                    "Excel integration tests skipped - Excel has open workbooks. "
-                    "Close Excel and try again, or set PYTEST_ALLOW_EXCEL_FORCE_QUIT=1"
-                )
-
-        app = get_or_create_app("excel")
-        return app
+        """Use the private test instance after the collection safety check."""
+        return get_or_create_app("excel")
 
     @pytest.fixture
     def xlsb_workbook(self, excel_app, tmp_path, request):
@@ -46,6 +30,7 @@ class TestXLSBFormat:
         original_display_alerts = excel_app.DisplayAlerts
         excel_app.DisplayAlerts = False
 
+        wb = None
         try:
             # Create workbook
             wb = excel_app.Workbooks.Add()
@@ -117,17 +102,10 @@ End Function
             wb.SaveAs(str(wb_path), FileFormat=50)
 
             yield wb, wb_path
-
-            # Cleanup
-            try:
-                wb.Saved = True
-            except Exception:
-                pass
         finally:
-            try:
-                excel_app.DisplayAlerts = original_display_alerts
-            except Exception:
-                pass
+            if wb is not None:
+                wb.Close(SaveChanges=False)
+            excel_app.DisplayAlerts = original_display_alerts
 
     @pytest.mark.integration
     @pytest.mark.com

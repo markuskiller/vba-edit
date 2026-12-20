@@ -27,7 +27,7 @@ Die vier Werkzeuge funktionieren im Wesentlichen gleich. Die Tabelle zeigt dir, 
 ~~~
 
 ~~~{raw} html
-<p><strong>Bearbeitung mit xlwings.</strong> vba-edit ist aus der VBA-Bearbeitungsfunktion von <a href="https://www.xlwings.org/">xlwings</a> entstanden. Mit <code data-fixed="">--xlwings</code> (kurz <code data-fixed="">-x</code>) kannst du den Befehl zum Vergleich oder als Ausweichlösung an xlwings übergeben. Dafür muss xlwings installiert sein. In diesem Modus übergibt vba-edit nur die Datei, den Ordner und <code data-fixed="">--verbose</code>. Header, die Rubberduck-Ordnerstruktur, Filter, Verweise und Konfigurationsdateien stehen nur im nativen Modus von vba-edit zur Verfügung.</p>
+<p><strong>Bearbeitung mit xlwings.</strong> vba-edit ist aus der VBA-Bearbeitungsfunktion von <a href="https://www.xlwings.org/">xlwings</a> entstanden. Wenn du das Python-Paket und xlwings installiert hast, kannst du den Befehl mit <code data-fixed="">--xlwings</code> (kurz <code data-fixed="">-x</code>) über xlwings ausführen. vba-edit liest zuerst die Konfigurationsdatei und übergibt die Datei, den Arbeitsordner und <code data-fixed="">--verbose</code>. Header, Rubberduck-Ordner, Filter und Verweise setzen den nativen Modus voraus. Die eigenständigen Programme enthalten kein xlwings.</p>
 ~~~
 
 ~~~{raw} html

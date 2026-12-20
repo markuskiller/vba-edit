@@ -14,15 +14,18 @@ Coverage strategy
 from __future__ import annotations
 
 import os
+import runpy
 import subprocess
 import sys
-from unittest.mock import patch
+import tomllib
+from unittest.mock import Mock, patch
 
 import pytest
 
 from vba_edit.config_gen import (
     APP_FILE_TYPES,
     APP_TITLES,
+    ConfigGenApp,
     ENCODINGS,
     VBA_EDIT_VERSION,
     _app_title,
@@ -34,17 +37,6 @@ from vba_edit.config_gen import (
 # ---------------------------------------------------------------------------
 
 _CI = os.environ.get("CI", "").lower() in ("1", "true", "yes")
-
-
-def _parse_toml_lines(toml: str) -> dict[str, str]:
-    """Minimal line-by-line parser — returns key=value from [general]."""
-    result: dict[str, str] = {}
-    for line in toml.splitlines():
-        line = line.strip()
-        if "=" in line and not line.startswith("#") and not line.startswith("["):
-            k, _, v = line.partition("=")
-            result[k.strip()] = v.strip()
-    return result
 
 
 # ---------------------------------------------------------------------------
@@ -151,9 +143,26 @@ def test_build_toml_windows_path_uses_single_quotes() -> None:
     assert "= 'C:\\dev\\test.xlsm'" in toml
 
 
-def test_build_toml_path_with_single_quote_escaped() -> None:
-    toml = build_toml(file="C:\\Users\\O'Brien\\test.xlsm")
-    assert "O\\'Brien" in toml
+def test_build_toml_preserves_apostrophes_in_paths_and_globs() -> None:
+    folder = r"C:\Users\O'Brien"
+    patterns = ["O'Mod*", "O'Brien/Test*", "a\"b'c", "外部/*"]
+    text = build_toml(
+        file=folder + r"\test.xlsm",
+        vba_directory=folder,
+        logfile=folder + r"\test.log",
+        refs_file=folder + r"\refs.toml",
+        include=patterns,
+        exclude=patterns,
+    )
+    config = tomllib.loads(text)
+    assert config["general"] == {
+        "file": folder + r"\test.xlsm",
+        "vba_directory": folder,
+        "logfile": folder + r"\test.log",
+        "include": patterns,
+        "exclude": patterns,
+    }
+    assert config["references"]["refs_file"] == folder + r"\refs.toml"
 
 
 def test_build_toml_placeholder_path() -> None:
@@ -287,12 +296,104 @@ def test_build_toml_full_config_round_trip() -> None:
         refs_file=r"C:\dev\refs.toml",
         refs_bool_flags={"no_default": True},
     )
-    kv = _parse_toml_lines(toml)
-    assert kv["file"] == "'C:\\\\dev\\\\MyWorkbook.xlsm'" or "MyWorkbook.xlsm" in kv.get("file", "")
-    assert "in_file_headers = true" in toml
-    assert "verbose = true" in toml
-    assert "skip_empty = true" in toml
-    assert "[references]" in toml
+    assert tomllib.loads(toml) == {
+        "general": {
+            "file": r"C:\dev\MyWorkbook.xlsm",
+            "vba_directory": r"{file.path}\vba",
+            "encoding": "cp1252",
+            "in_file_headers": True,
+            "verbose": True,
+            "skip_empty": True,
+        },
+        "references": {"refs_file": r"C:\dev\refs.toml", "no_default": True},
+    }
+
+
+class Field:
+    """Plain substitute for a Tk variable or file picker."""
+
+    def __init__(self):
+        self.var = self
+        self.value = ""
+
+    def set(self, value):
+        self.value = value
+
+    def get(self):
+        return self.value
+
+    def configure(self, **kwargs):
+        pass
+
+
+@pytest.fixture
+def form():
+    app = object.__new__(ConfigGenApp)
+    app.app = "word"
+    app._file_row, app._vba_dir_row, app._logfile_row = Field(), Field(), Field()
+    app._include_var, app._exclude_var, app._refs_file_row = Field(), Field(), Field()
+    app._header_mode, app._encoding_mode, app._encoding_combo = Field(), Field(), Field()
+    app._bool_vars, app._refs_bool_vars = {"verbose": Field(), "force_overwrite": Field()}, {}
+    app._update_preview = Mock()
+    return app
+
+
+def test_open_edit_and_save_preserves_other_fields_and_filter_patterns(tmp_path, form):
+    original = """[general]
+file = 'Letter.docm'
+include = ['Test Utils/*', 'More, Utils/*', "O'Brien/*"]
+exclude = ['Third Party/*']
+sync_resolve = "office"
+xlwings = true
+[references]
+refs_file = 'refs.toml'
+force_overwrite = true
+[advanced]
+custom = { "test.key" = [15, 16], date = 2026-12-20 }
+"""
+    config_path = tmp_path / "config.toml"
+    config_path.write_text(original, encoding="utf-8")
+    with patch("vba_edit.config_gen.filedialog") as dialogs, patch("vba_edit.config_gen.messagebox") as messages:
+        dialogs.askopenfilename.return_value = dialogs.asksaveasfilename.return_value = str(config_path)
+        form._load_config()
+        form._bool_vars["verbose"].set(True)
+        form._save_config()
+        messages.showerror.assert_not_called()
+        expected = tomllib.loads(original)
+        expected["general"]["verbose"] = True
+        assert tomllib.loads(config_path.read_text(encoding="utf-8")) == expected
+
+        # Opening a second file must replace the retained options from the first.
+        config_path.write_text("[general]\n", encoding="utf-8")
+        form._load_config()
+        assert tomllib.loads(form._generate_toml()) == {"general": {}}
+
+
+def test_generator_rejects_invalid_config_before_updating_form(tmp_path, form):
+    path = tmp_path / "config.toml"
+    path.write_text("[general]\nfile = 'Wrong.docm'\nforce_overwrite = 'false'\n", encoding="utf-8")
+    form._file_row.set("Original.docm")
+    with patch("vba_edit.config_gen.filedialog") as dialogs, patch("vba_edit.config_gen.messagebox") as messages:
+        dialogs.askopenfilename.return_value = str(path)
+        form._load_config()
+        assert "force_overwrite" in messages.showerror.call_args.args[1]
+        assert form._file_row.get() == "Original.docm"
+
+
+def test_generator_keeps_original_when_preview_is_invalid(tmp_path, form):
+    path = tmp_path / "config.toml"
+    path.write_text("[general]\n", encoding="utf-8")
+    form._generate_toml = Mock(return_value="[bad")
+    with patch("vba_edit.config_gen.filedialog") as dialogs, patch("vba_edit.config_gen.messagebox") as messages:
+        dialogs.asksaveasfilename.return_value = str(path)
+        form._save_config()
+        messages.showerror.assert_called_once()
+        assert path.read_text(encoding="utf-8") == "[general]\n"
+
+
+def test_quoted_globs_allow_spaces_and_commas():
+    text = build_toml(include='"Third Party/*" "Utils, Test/*", Module2')
+    assert tomllib.loads(text)["general"]["include"] == ["Third Party/*", "Utils, Test/*", "Module2"]
 
 
 # ---------------------------------------------------------------------------
@@ -314,6 +415,15 @@ def test_require_ttkbootstrap_exits_when_missing() -> None:
         with pytest.raises(SystemExit) as exc_info:
             _require_ttkbootstrap()
     assert exc_info.value.code == 1
+
+
+def test_missing_ttkbootstrap_prints_install_hint(capsys):
+    import vba_edit.config_gen
+
+    with patch.dict(sys.modules, {"ttkbootstrap": None}), pytest.raises(SystemExit) as stopped:
+        runpy.run_path(vba_edit.config_gen.__file__, run_name="__main__")
+    assert stopped.value.code == 1
+    assert "pip install ttkbootstrap" in capsys.readouterr().err
 
 
 # ---------------------------------------------------------------------------

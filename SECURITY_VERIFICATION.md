@@ -2,7 +2,7 @@
 
 Download the `.exe` and `SHA256SUMS` from the **same [vba-edit release](https://github.com/markuskiller/vba-edit/releases)**. The examples below use `excel-vba.exe` from `v0.6.0`. Substitute your filename and release tag.
 
-The executables have no Windows code signature. If SmartScreen or antivirus software flags a file, keep protection enabled and leave the file unopened while you investigate.
+The executables have no Windows code signature. [Microsoft Defender SmartScreen](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) can warn that a new build is unrecognised because each unsigned release starts without a download reputation. Keep protection enabled and verify both the build and the checksum before deciding whether to run it.
 
 ## Check the build with GitHub CLI
 
@@ -28,6 +28,12 @@ Compare all 64 characters of the hash with the entry for your filename. Ignore d
 
 The release also includes `SBOM.txt` with dependency versions and the build commit.
 
-## If a check fails or a warning persists
+## After verification
 
-Do not run the file. Confirm that the release tag, filename and checksum list match your download. If a mismatch or warning remains unexplained, [report it privately](SECURITY.md#report-a-vulnerability) or email <m.killer@langui.ch>. Include the release tag, filename, SHA-256 hash and warning text. Remove any sensitive information first.
+**If either check fails**, leave the file unopened. Confirm that the release tag, filename and checksum list match your download.
+
+**If both checks pass and the only warning is an unknown publisher in SmartScreen**, proceed only if you trust the release and your organisation permits it.
+
+Some antivirus engines on VirusTotal have flagged previous vba-edit releases. Bundling Python and vba-edit into one file with PyInstaller can trigger false positives.
+
+If a verification mismatch persists or you suspect a compromised release, [report it privately](SECURITY.md#report-a-vulnerability) or email <m.killer@langui.ch>. Include the release tag, filename, SHA-256 hash and exact warning text. Remove any sensitive information first.

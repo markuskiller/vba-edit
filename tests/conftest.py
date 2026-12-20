@@ -1,11 +1,7 @@
 """Pytest configuration file."""
 
 import pytest
-
-from tests.office_processes import close_office_apps_started_since, office_pids_at_session_start
-
-# Office applications that were running before the tests started are never closed by the cleanup.
-_office_pids_before_tests = office_pids_at_session_start()
+import win32com.client
 
 
 def pytest_addoption(parser):
@@ -42,59 +38,6 @@ def pytest_configure(config):
         config.addinivalue_line("markers", marker)
 
 
-def pytest_sessionstart(session):
-    """Check Office application safety before starting integration tests.
-
-    This runs once at the very beginning of the test session, before any tests are collected.
-    Only runs if integration tests are being executed (not in CI pipeline).
-    """
-    # Check if we're running integration tests by looking at command line args
-    config = session.config
-
-    # Skip safety check if:
-    # 1. No test files specified (running all tests, likely in CI)
-    # 2. Only running unit tests (no cli/ or integration markers)
-    # 3. Running specific non-integration test files
-
-    # Get the test paths being run
-    test_args = config.args if config.args else []
-
-    # Skip if no args (default test discovery) - likely CI
-    if not test_args:
-        return
-
-    # Check if any integration test paths are in the arguments
-    has_integration_tests = any(
-        "cli" in str(arg).lower()
-        or "integration" in str(arg).lower()
-        or "test_excel_integration" in str(arg)
-        or "test_word" in str(arg)
-        or "test_powerpoint" in str(arg)
-        for arg in test_args
-    )
-
-    if not has_integration_tests:
-        return
-
-    # Import the safety check function
-    try:
-        from tests.cli.helpers import check_office_apps_are_safe_to_use
-
-        is_safe, message = check_office_apps_are_safe_to_use()
-
-        if not is_safe:
-            # Print warning and abort
-            print(message)
-            pytest.exit(
-                "Integration tests aborted - Office applications have open documents. "
-                "Close all Office windows or set PYTEST_ALLOW_OFFICE_FORCE_QUIT=1 to override.",
-                returncode=1,
-            )
-    except ImportError:
-        # If helpers not available, skip the check
-        pass
-
-
 def pytest_generate_tests(metafunc):
     """Dynamically parametrize vba_app based on command line options."""
     if "vba_app" in metafunc.fixturenames:
@@ -129,8 +72,16 @@ def pytest_generate_tests(metafunc):
         metafunc.parametrize("vba_app", apps, ids=lambda x: f"{x}-vba")
 
 
+@pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config, items):
-    """Skip tests based on selected apps and other markers."""
+    """Run the safety check after -m and -k deselection, independent of file names."""
+    if not config.option.collectonly and any(item.get_closest_marker("integration") for item in items):
+        from tests.cli.helpers import check_office_apps_are_safe_to_use
+
+        is_safe, message = check_office_apps_are_safe_to_use()
+        if not is_safe:
+            pytest.exit(f"Integration tests aborted. {message}", returncode=1)
+
     apps_option = config.getoption("--apps")
     include_access_interactive = config.getoption("--include-access-interactive")
 
@@ -221,38 +172,14 @@ def powerpoint_only(request):
     return selected == ["powerpoint"]
 
 
-def _close_office_apps_started_by_tests(when: str) -> None:
-    """Drop cached COM references, then close the Office applications the tests started."""
-    # Clear the app instance cache FIRST, before touching any processes.
-    # This prevents trying to use dead COM references later.
-    try:
-        from tests.cli import helpers
+@pytest.fixture(autouse=True)
+def block_live_office_in_unit_tests(request, monkeypatch):
+    """Fail if a unit test attempts COM automation without mocking it."""
+    if request.node.get_closest_marker("integration"):
+        return
 
-        helpers._app_instances.clear()
-    except Exception as e:
-        print(f"  Warning: Could not clear app cache: {e}")
+    def unexpected_com(*args, **kwargs):
+        pytest.fail("Mock win32com.client or mark the test as integration")
 
-    # Skip a graceful shutdown: the applications may be in a bad state after a failed test.
-    closed = close_office_apps_started_since(_office_pids_before_tests)
-    if closed:
-        print(f"\nClosed Office applications started by the tests ({when}): {', '.join(closed)}")
-
-
-@pytest.fixture(scope="module", autouse=True)
-def cleanup_office_apps_per_module():
-    """Close the Office applications a test module started.
-
-    Applications that were already running when the session began are left alone.
-    """
-    yield
-    _close_office_apps_started_by_tests("end of test module")
-
-
-@pytest.fixture(scope="session", autouse=True)
-def cleanup_office_apps():
-    """Close the Office applications the test session started.
-
-    Applications that were already running when the session began are left alone.
-    """
-    yield
-    _close_office_apps_started_by_tests("end of test session")
+    for method in ("GetActiveObject", "GetObject", "Dispatch", "DispatchEx"):
+        monkeypatch.setattr(win32com.client, method, unexpected_com)

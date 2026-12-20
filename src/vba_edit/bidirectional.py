@@ -21,6 +21,7 @@ from pathlib import Path
 from watchfiles import watch
 
 from vba_edit.exceptions import DocumentClosedError, RPCError, VBAError
+from vba_edit.source_io import atomic_bytes, is_reserved_path, write_source_files
 
 logger = logging.getLogger(__name__)
 STATE_VERSION = 1
@@ -31,6 +32,11 @@ SETTLED_SCANS = 2
 FULL_READ_SCANS = 12
 EXTENSIONS = {1: ".bas", 2: ".cls", 3: ".frm", 100: ".cls"}
 MEMBER_ATTRIBUTE = re.compile(r"^\s*Attribute\s+[^=]*\.[^=]*=", re.IGNORECASE)
+
+
+def _safe_component_name(name: str) -> bool:
+    """Allow localized identifiers while keeping each name a safe file stem."""
+    return name.isidentifier() and not is_reserved_path(name)
 
 
 def normalize(text: str) -> str:
@@ -99,20 +105,6 @@ def atomic_json(path: Path, value: dict) -> None:
     atomic_bytes(path, (json.dumps(value, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
 
 
-def atomic_bytes(path: Path, value: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    # The suffix is deliberately not importable by Rubberduck rglob.
-    temporary = path.with_name(f".{uuid.uuid4().hex}.bin")
-    try:
-        with temporary.open("xb") as stream:
-            stream.write(value)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-    finally:
-        temporary.unlink(missing_ok=True)
-
-
 class SessionLock:
     """OS lock, released even after a crash; the on-disk file is not authority."""
 
@@ -151,11 +143,12 @@ class OfficeAdapter:
 
     def __init__(self, handler):
         self.handler = handler
+        # Reading the project also resolves {file.vbaproject} in the source path.
+        self.project_name = str(handler.get_vba_project().Name)
         self.root = handler.vba_dir.resolve()
         self.state_dir = self.root / ".vba-edit"
         if self.state_dir.is_symlink() or not self.state_dir.resolve().is_relative_to(self.root):
             raise VBAError("Synchronization state directory must stay inside the source directory.")
-        self.project_name = str(handler.get_vba_project().Name)
         self.excluded: set[str] = set()
         self.warned_exclusions: set[tuple[str, int]] = set()
         self.warned_filtered: set[str] = set()
@@ -188,11 +181,12 @@ class OfficeAdapter:
         h = self.handler
         module_filter = h.module_filter
         folder = ""
-        if h.use_rubberduck_folders and module_filter.needs_folder:
+        extension = EXTENSIONS.get(kind, ".cls")
+        if h.use_rubberduck_folders and module_filter.needs_folder_for(name, extension):
             count = int(component.CodeModule.CountOfLines)
             code = str(component.CodeModule.Lines(1, count)) if count else ""
             folder, _ = h.component_handler.get_rubberduck_folder(code)
-        return module_filter.allows_component(name, EXTENSIONS.get(kind, ".cls"), folder.replace(os.sep, "/"))
+        return module_filter.allows_component(name, extension, folder.replace(os.sep, "/"))
 
     def identity(self) -> dict:
         h = self.handler
@@ -250,14 +244,17 @@ class OfficeAdapter:
                     self.warned_filtered.add(name)
                 self.excluded.add(name)
                 continue
+            reason = None
             if kind != 1 and not (kind == 100 and h.app_name in {"Excel", "Word"}):
+                reason = f"component type {kind} is not supported in bidirectional mode"
+            elif not _safe_component_name(name):
+                reason = "unsafe component name"
+            if reason:
                 if (name, kind) not in self.warned_exclusions:
-                    logger.warning("Excluded %s: component type %s is not supported in bidirectional mode", name, kind)
+                    logger.warning("Excluded %s: %s", name, reason)
                     self.warned_exclusions.add((name, kind))
                 self.excluded.add(name)
                 continue
-            if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
-                raise VBAError(f"Unsafe component name: {name!r}")
             # Read the flag before the code: an edit in between shows up as unsaved next time.
             saved = track and self._is_saved(component)
             entry = self.clean.get(name) if reuse and saved else None
@@ -289,13 +286,15 @@ class OfficeAdapter:
         if snapshot.body != visible:
             raise VBAError("Export differs from live code (encoding loss or concurrent edit); refusing to synchronize.")
         if h.use_rubberduck_folders:
-            folder, _ = h.component_handler.get_rubberduck_folder(snapshot.body)
+            folder, _ = h.component_handler.get_rubberduck_folder(snapshot.body, root=self.root)
             if folder:
                 snapshot = replace(snapshot, path=(Path(folder) / snapshot.path).as_posix())
         self.path(snapshot.path)  # Validate before any file operation.
         return snapshot
 
     def path(self, relative: str) -> Path:
+        if Path(relative).anchor or ".." in Path(relative).parts or is_reserved_path(relative):
+            raise VBAError(f"Source path escapes the managed directory: {relative}")
         path = (self.root / relative).resolve()
         if not path.is_relative_to(self.root) or path.is_relative_to(self.state_dir.resolve()):
             raise VBAError(f"Source path escapes the managed directory: {relative}")
@@ -348,9 +347,11 @@ class OfficeAdapter:
         _, code = h.component_handler.split_vba_content(raw)
         content = raw if h.in_file_headers else code + "\n"
         path = self.path(snapshot.path)
+        files = []
         if h.save_headers:
-            atomic_bytes(path.with_suffix(".header"), (snapshot.header + "\n").encode(h.encoding))
-        atomic_bytes(path, content.encode(h.encoding))
+            files.append((path.with_suffix(".header"), snapshot.header + "\n", h.encoding))
+        files.append((path, content, h.encoding))
+        write_source_files(*files)
 
     def apply(self, snapshot: Snapshot, existing: Snapshot | None) -> None:
         h = self.handler
@@ -374,7 +375,7 @@ class OfficeAdapter:
             raise VBAError("Header changes and component moves require review.")
         components = h.get_vba_project().VBComponents
         if existing is None:
-            if snapshot.kind != 1 or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", snapshot.name):
+            if snapshot.kind != 1 or not _safe_component_name(snapshot.name):
                 raise VBAError("Only unambiguous new standard modules are supported.")
             expected = f'Attribute VB_Name = "{snapshot.name}"'
             if snapshot.header and snapshot.header != expected:

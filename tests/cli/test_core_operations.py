@@ -14,7 +14,7 @@ when importing VBA modules (displays "Save As..." dialog for module names). This
 a known Access automation limitation that cannot be worked around programmatically.
 
 To enable Access tests and manually assist during test runs:
-    pytest tests/cli/test_core_operations.py --include-access-interactive
+    Add --include-access-interactive to the integration selection on a dedicated test VM.
 
 You will need to click "OK" on module name confirmation dialogs during test execution.
 """
@@ -25,7 +25,7 @@ from pathlib import Path
 
 import pytest
 
-from .helpers import CLITester, temp_office_doc
+from .helpers import CLITester
 
 
 class TestCorePathResolution:
@@ -71,7 +71,7 @@ class TestCorePathResolution:
 
             # Export with relative path
             cli.assert_success(
-                ["export", "-f", str(test_doc), "--vba-directory", "../vba", "--force-overwrite", "--keep-open"]
+                ["export", "-f", str(test_doc), "--vba-directory", "../vba", "--force-overwrite", "--save-metadata"]
             )
 
             # Verify VBA dir is at correct location (not doubled)
@@ -87,12 +87,8 @@ class TestCorePathResolution:
 
             # Verify the path stored in metadata is correct
             metadata_file = vba_dir / "vba_metadata.json"
-            if metadata_file.exists():
-                metadata = json.loads(metadata_file.read_text())
-                # The path should be resolved correctly, not doubled
-                assert "vba" not in str(metadata).lower().count("vba") > 2, (
-                    "Metadata should not contain doubled 'vba' path components"
-                )
+            metadata = json.loads(metadata_file.read_text(encoding="utf-8"))
+            assert Path(metadata["source_document"]) == test_doc
 
         finally:
             os.chdir(original_cwd)
@@ -124,9 +120,7 @@ class TestCorePathResolution:
         try:
             os.chdir(subdir)
 
-            cli.assert_success(
-                ["export", "-f", str(test_doc), "--vba-directory", "../vba", "--force-overwrite", "--keep-open"]
-            )
+            cli.assert_success(["export", "-f", str(test_doc), "--vba-directory", "../vba", "--force-overwrite"])
 
             # Verify correct location
             assert vba_dir.exists()
@@ -196,7 +190,7 @@ class TestCoreUserFormHandling:
         app = None
         doc = None
         try:
-            app = win32com.client.Dispatch(app_class)
+            app = win32com.client.DispatchEx(app_class)
             if vba_app != "powerpoint":
                 app.Visible = False
 
@@ -272,7 +266,7 @@ class TestCoreUserFormHandling:
         userform_file.write_text(modified_content, encoding="cp1252")
 
         # === PHASE 3: Import back (CLI handles COM) ===
-        cli.assert_success(["import", "-f", str(test_file), "--vba-directory", str(vba_dir), "--in-file-headers"])
+        cli.assert_success(["import", "-f", str(test_file), "--vba-directory", str(vba_dir)])
 
         # Give the import command time to complete and release COM
         time.sleep(1.0)
@@ -282,7 +276,7 @@ class TestCoreUserFormHandling:
         doc = None
         try:
             # Open a fresh app instance for verification
-            app = win32com.client.Dispatch(app_class)
+            app = win32com.client.DispatchEx(app_class)
             if vba_app != "powerpoint":
                 app.Visible = False
 

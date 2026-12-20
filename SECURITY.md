@@ -31,6 +31,6 @@ We support the latest stable minor version on [PyPI](https://pypi.org/project/vb
 
 - Save and back up your Office files. Review VBA code, references and configuration files before running `import` or `edit`. In `edit` mode, saving a file in the watched folder can change the open VBA project.
 - In Excel, Word and PowerPoint, enable **Trust access to the VBA project object model** only where needed. This setting also allows other programs to access VBA projects. Access requires a trusted database instead.
-- Our Windows executables are unsigned. [Verify your download](SECURITY_VERIFICATION.md) before running it. If a warning remains unexplained, leave the file unopened.
+- Our Windows executables are unsigned, so SmartScreen can show an unknown publisher even for a genuine release. [Verify the build and checksum](SECURITY_VERIFICATION.md). If a warning remains unexplained, leave the file unopened.
 
 For security questions, email <m.killer@langui.ch>.

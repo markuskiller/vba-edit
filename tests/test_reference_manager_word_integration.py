@@ -3,7 +3,7 @@ Integration tests for VBA Reference Management with Word.
 
 These tests focus on Word-specific scenarios.
 
-Run with: pytest tests/test_reference_manager_word_integration.py -v
+Integration tests are deselected by default. Opt in with -m integration on a dedicated Office VM.
 """
 
 import tempfile
@@ -12,41 +12,31 @@ from pathlib import Path
 import pytest
 import win32com.client
 
-from vba_edit.exceptions import VBAReferenceError
 from vba_edit.reference_manager import ReferenceManager
 
 
 @pytest.fixture(scope="module")
 def word_app():
-    """Create Word application for integration tests."""
-    word = win32com.client.Dispatch("Word.Application")
-    word.Visible = False
-    word.DisplayAlerts = 0  # wdAlertsNone
-    yield word
-
+    """Run in a private Word instance and leave any unexpected documents open."""
+    word = win32com.client.DispatchEx("Word.Application")
     try:
-        for i in range(word.Documents.Count, 0, -1):
-            try:
-                word.Documents(i).Saved = True
-                word.Documents(i).Close(SaveChanges=False)
-            except Exception:
-                pass
-        word.Quit()
-    except Exception:
-        pass
+        word.Visible = False
+        yield word
+    finally:
+        if word.Documents.Count == 0:
+            word.Quit()
+        else:
+            word.Visible = True
 
 
 @pytest.fixture
 def test_document(word_app):
     """Create a test Word document for each test."""
     doc = word_app.Documents.Add()
-    yield doc
-
     try:
-        doc.Saved = True
+        yield doc
+    finally:
         doc.Close(SaveChanges=False)
-    except Exception:
-        pass
 
 
 @pytest.mark.integration
@@ -130,19 +120,15 @@ class TestWordReferenceManagerIntegration:
             # a module forces the VBA project to be written on the next Save().
             doc.VBProject.VBComponents.Add(1)  # vbext_ct_StdModule
             doc.Save()  # flush VBA project changes
-            doc.Close()
-
-            doc_reopened = word_app.Documents.Open(str(doc_path))
-            manager_reopened = ReferenceManager(doc_reopened)
-
-            assert manager_reopened.reference_exists(guid=scripting_guid) is True
-            doc_reopened.Close(SaveChanges=False)
-
         finally:
-            try:
-                doc_path.unlink(missing_ok=True)
-            except Exception:
-                pass
+            doc.Close(SaveChanges=False)
+
+        doc_reopened = word_app.Documents.Open(str(doc_path))
+        try:
+            manager_reopened = ReferenceManager(doc_reopened)
+            assert manager_reopened.reference_exists(guid=scripting_guid) is True
+        finally:
+            doc_reopened.Close(SaveChanges=False)
 
     def test_export_word_references_to_toml(self, test_document):
         """Test exporting Word document references to TOML configuration."""
@@ -207,18 +193,15 @@ description = "Microsoft Scripting Runtime (FileSystemObject, Dictionary)"
 
     def test_word_reference_round_trip_workflow(self, word_app, tmp_path):
         """Test complete workflow: export from one doc, import to another."""
-        source_doc = word_app.Documents.Add()
-        source_manager = ReferenceManager(source_doc)
-
-        refs_to_add = [
-            {"guid": "{420B2830-E718-11CF-893D-00A0C9054228}", "name": "Scripting", "major": 1, "minor": 0},
-        ]
-
-        source_manager.add_reference(**refs_to_add[0])
-
+        guid = "{420B2830-E718-11CF-893D-00A0C9054228}"
         toml_file = tmp_path / "template_refs.toml"
-        source_manager.export_to_toml(toml_file)
-        source_doc.Close(SaveChanges=False)
+        source_doc = word_app.Documents.Add()
+        try:
+            source_manager = ReferenceManager(source_doc)
+            source_manager.add_reference(guid=guid, name="Scripting", major=1, minor=0)
+            source_manager.export_to_toml(toml_file)
+        finally:
+            source_doc.Close(SaveChanges=False)
 
         target_doc = word_app.Documents.Add()
         try:
@@ -229,6 +212,6 @@ description = "Microsoft Scripting Runtime (FileSystemObject, Dictionary)"
             assert stats["failed"] == 0
 
             # Reference should be present
-            assert target_manager.reference_exists(guid=refs_to_add[0]["guid"]) is True
+            assert target_manager.reference_exists(guid=guid) is True
         finally:
             target_doc.Close(SaveChanges=False)

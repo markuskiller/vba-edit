@@ -16,7 +16,7 @@ PS C:\Projects\budget&gt; excel-vba export -f Budget.xlsm --vba-directory src --
 <dl class="opts">
 <div><dt>Vorhandene Dateien</dt><dd><code data-fixed="">export</code> zählt die VBA-Dateien im Ordner und fragt dich, bevor es sie überschreibt. Die Standardantwort ist «Nein».</dd></div>
 <div><dt>Wechsel des Header-Modus</dt><dd>Wenn du eine andere Header-Option als beim letzten Export verwendest, weist dich vba-edit darauf hin, exportiert die Module erneut und entfernt überflüssige <code data-fixed="">.header</code>-Dateien.</dd></div>
-<div><dt>UserForms ohne Header</dt><dd>vba-edit weist dich sowohl beim Export als auch beim Import auf fehlende Header hin. Mehr dazu erfährst du unter <a href="headers.html">Header und UserForms</a>.</dd></div>
+<div><dt>UserForms ohne Header</dt><dd>Fehlt die nötige Header-Option, brechen der Export und die einseitige Bearbeitung ab, bevor vba-edit Module schreibt. Mehr dazu erfährst du unter <a href="headers.html">Header und UserForms</a>.</dd></div>
 <div><dt>Fehlgeschlagene Aktualisierungen</dt><dd>Bricht der Vorgang beim Ersetzen von Modulcode ab, stellt vba-edit den bisherigen Code wieder her. So bleibt das Modul nicht leer. Wenn vba-edit ein Klassenmodul oder eine UserForm vollständig ersetzt, erstellt es zuerst eine Kopie. Scheitert der Import der neuen Version, stellt es die Kopie wieder her (<a href="versions.html#after-a4">nach 0.6.0a4</a>).</dd></div>
 </dl>
 ~~~
@@ -31,4 +31,4 @@ PS C:\Projects\budget&gt; excel-vba export -f Budget.xlsm --vba-directory src --
 <pre class="cmd"><span class="p">PS&gt; </span>excel-vba export -f Budget.xlsm --vba-directory src --force-overwrite</pre>
 ~~~
 
-Ohne diese Option nimmt vba-edit «Nein» als Antwort an, wenn keine interaktive Rückfrage möglich ist. In diesem Fall exportiert es nichts.
+Kann vba-edit keine Antwort lesen, exportiert es nichts und endet mit Exitcode 1. Bei der einseitigen Bearbeitung bleiben vorhandene Quelldateien auch ohne Rückfrage erhalten, solange sich der Header-Modus nicht ändert.

@@ -40,6 +40,7 @@ PS C:\Projects\budget&gt; excel-vba export --conf vba-config.toml</pre>
 <tr><td><code data-fixed="">detect_encoding</code></td><td>Schalter</td><td><code data-fixed="">--detect-encoding</code></td></tr>
 <tr><td><code data-fixed="">with_references</code></td><td>Schalter</td><td><code data-fixed="">--with-references</code></td></tr>
 <tr><td><code data-fixed="">bidirectional</code></td><td>Schalter</td><td><code data-fixed="">--bidirectional</code> (edit)</td></tr>
+<tr><td><code data-fixed="">xlwings</code></td><td>Schalter</td><td><code data-fixed="">--xlwings</code> (Excel mit Python)</td></tr>
 <tr><td><code data-fixed="">skip_empty</code></td><td>Schalter</td><td><code data-fixed="">--skip-empty</code> (export, import)</td></tr>
 <tr><td><code data-fixed="">keep_open</code>, <code data-fixed="">open_folder</code></td><td>Schalter</td><td><code data-fixed="">--keep-open</code> (export), <code data-fixed="">--open-folder</code></td></tr>
 <tr><td><code data-fixed="">force_overwrite</code></td><td>Schalter</td><td><code data-fixed="">--force-overwrite</code></td></tr>
@@ -54,13 +55,15 @@ PS C:\Projects\budget&gt; excel-vba export --conf vba-config.toml</pre>
 <thead><tr><th>[references]</th><th>Wert</th><th>Entsprechung auf der Kommandozeile</th></tr></thead>
 <tbody>
 <tr><td><code data-fixed="">refs_file</code></td><td>Pfad</td><td><code data-fixed="">--refs-file</code> bei den <code data-fixed="">references</code>-Befehlen</td></tr>
+<tr><td><code data-fixed="">force_overwrite</code></td><td>Schalter</td><td><code data-fixed="">--force-overwrite</code> nur beim Abgleich der Verweise</td></tr>
 <tr><td><code data-fixed="">no_default</code>, <code data-fixed="">no_installed</code>, <code data-fixed="">no_custom</code></td><td>Schalter</td><td>Filter für list und export</td></tr>
 </tbody>
 </table></div>
 ~~~
 
 ~~~{raw} html
-<p>Jeder Befehl ignoriert Schlüssel, die für ihn keine Bedeutung haben. So kannst du Einstellungen für den Export und die Bearbeitung in derselben Datei ablegen. Die Abschnitte <code data-fixed="">[office]</code>, <code data-fixed="">[excel]</code>, <code data-fixed="">[word]</code>, <code data-fixed="">[access]</code> und <code data-fixed="">[powerpoint]</code> sind für eine spätere Verwendung reserviert.</p>
+<p>Trage die Optionen unter <code data-fixed="">[general]</code> oder <code data-fixed="">[references]</code> ein. Bei Optionen ausserhalb einer Tabelle, unbekannten Tabellen oder Schlüsseln und falschen Werttypen bricht der Befehl ab, bevor er ein Dokument öffnet. Schreibe die Werte für Schalter ohne Anführungszeichen. Du kannst gültige Optionen für mehrere Befehle in derselben Datei ablegen. Jeder Befehl verwendet nur die für ihn passenden Optionen.</p>
+<p>Die Tabellen <code data-fixed="">[office]</code>, <code data-fixed="">[excel]</code>, <code data-fixed="">[word]</code>, <code data-fixed="">[access]</code>, <code data-fixed="">[powerpoint]</code> und <code data-fixed="">[advanced]</code> sind für eine spätere Verwendung reserviert.</p>
 ~~~
 
 ~~~{raw} html

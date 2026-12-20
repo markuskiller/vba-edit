@@ -1,6 +1,7 @@
 """Common CLI argument definitions for all Office VBA handlers."""
 
 import argparse
+import codecs
 import logging
 import os
 import re
@@ -84,7 +85,7 @@ def handle_export_with_warnings(
             file_count = warning_exc.context["file_count"]
             warning(f"Found {file_count} existing VBA file(s) in the VBA directory.")
             info("Continuing will overwrite these files with content from the document.")
-            if not confirm_action("Do you want to continue?", default=False):
+            if not confirm_action("Do you want to continue?", default=False, require_input=True):
                 info("Export cancelled by user.")
                 import sys
 
@@ -97,7 +98,7 @@ def handle_export_with_warnings(
             new_mode = warning_exc.context["new_mode"]
             warning(f"Header storage mode has changed from {old_mode} to {new_mode}.")
             info("Continuing will re-export all forms and clean up old .header files if needed.")
-            if not confirm_action("Do you want to continue?", default=True):
+            if not confirm_action("Do you want to continue?", default=True, require_input=True):
                 info("Export cancelled by user.")
                 import sys
 
@@ -192,7 +193,7 @@ OFFICE_CLI_CONFIGS = {
         "app_name": "Word",
         "file_type": "document",
         "file_extensions": "*.bas/*.cls/*.frm",
-        "example_filename": "document.docx",
+        "example_filename": "document.docm",
     },
     "access": {
         "entry_point": "access-vba",
@@ -206,7 +207,7 @@ OFFICE_CLI_CONFIGS = {
         "app_name": "PowerPoint",
         "file_type": "presentation",
         "file_extensions": "*.bas/*.cls/*.frm",
-        "example_filename": "presentation.pptx",
+        "example_filename": "presentation.pptm",
     },
 }
 
@@ -280,12 +281,15 @@ def get_placeholder_values(config_file_path: Optional[str] = None, file_path: Op
     return placeholders
 
 
-def resolve_all_placeholders(args: argparse.Namespace, config_file_path: Optional[str] = None) -> argparse.Namespace:
+def resolve_all_placeholders(
+    args: argparse.Namespace, config_file_path: Optional[str] = None, active_file: Optional[str] = None
+) -> argparse.Namespace:
     """Resolve all placeholders in arguments after config and CLI have been merged.
 
     Args:
         args: Command-line arguments namespace with merged config values
         config_file_path: Path to config file if one was used
+        active_file: Active document path when no explicit file was provided
 
     Returns:
         Updated arguments with placeholders resolved
@@ -299,7 +303,7 @@ def resolve_all_placeholders(args: argparse.Namespace, config_file_path: Optiona
         file_path = resolve_placeholders_in_value(file_path, get_placeholder_values(config_file_path))
         args_dict[CONFIG_KEY_FILE] = file_path
 
-    placeholders = get_placeholder_values(config_file_path, file_path)
+    placeholders = get_placeholder_values(config_file_path, file_path or active_file)
 
     # Resolve placeholders only in arguments that support them
     placeholder_enabled_args = {CONFIG_KEY_VBA_DIRECTORY, CONFIG_KEY_LOGFILE}
@@ -365,7 +369,7 @@ def load_config_file(config_path: str) -> Dict[str, Any]:
     if not os.path.exists(config_path):
         raise FileNotFoundError(f"Configuration file not found: {config_path}")
 
-    text = Path(config_path).read_text(encoding="utf-8")
+    text = Path(config_path).read_text(encoding="utf-8-sig")
     try:
         # Use loads() so we can re-use the same text for better diagnostics
         return tomllib.loads(text)
@@ -594,7 +598,9 @@ def add_exporting_arguments(parser: argparse.ArgumentParser) -> None:
         "--force-overwrite",
         dest=CONFIG_KEY_FORCE_OVERWRITE,
         action="store_true",
-        help="Force overwrite of existing files without prompting",
+        help="Skip confirmation prompts. Existing source files are kept on startup."
+        if parser.prog.endswith("edit")
+        else "Force overwrite of existing files without prompting",
     )
     exporting_group.add_argument(
         "--open-folder",
@@ -791,8 +797,26 @@ def add_excel_specific_arguments(parser: argparse.ArgumentParser) -> None:
         help="""Use xlwings backend with vba-edit enhancements. Adds custom --vba-directory 
         support (automatically changes directory and creates it if needed). Useful for 
         comparing implementations, validation testing, or as fallback option. 
-        Note: Advanced features (headers, Rubberduck folders, config files) require native mode.""",
+        Note: Headers and Rubberduck folders require native mode. Standalone executables omit xlwings.""",
     )
+
+
+def validate_encoding(value: str) -> str:
+    """Reject unknown names and binary transforms before touching the file system."""
+    try:
+        codecs.lookup(value)
+        "".encode(value)
+    except (TypeError, LookupError, ValueError) as exc:
+        raise argparse.ArgumentTypeError(f"Invalid text encoding: {value!r}") from exc
+    return value
+
+
+class _SetEncoding(argparse.Action):
+    """An explicit codec takes precedence over detection enabled in a config."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        setattr(namespace, self.dest, values)
+        namespace.detect_encoding = False
 
 
 def add_encoding_arguments(parser: argparse.ArgumentParser) -> None:
@@ -809,6 +833,8 @@ def add_encoding_arguments(parser: argparse.ArgumentParser) -> None:
         "--encoding",
         "-e",
         dest=CONFIG_KEY_ENCODING,
+        type=validate_encoding,
+        action=_SetEncoding,
         metavar="ENCODING",
         default=default_encoding,
         help=f"Encoding used for reading/writing VBA files (e.g. 'utf-8', 'windows-1252', default: {default_encoding})",

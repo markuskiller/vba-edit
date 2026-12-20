@@ -9,7 +9,9 @@
 (get)=
 ## vba-edit einrichten
 
-Du brauchst Windows und eine Desktopversion von Microsoft Office. Wähle, wie du vba-edit starten möchtest. Bei allen drei Varianten stehen dir dieselben Befehle zur Verfügung.
+~~~{raw} html
+<p>Du brauchst Windows und eine Desktopversion von Microsoft Office. Die Registerkarten zeigen, wie du die <strong>neueste stabile Version</strong> erhältst. Für die Version dieses Schnelleinstiegs folge der <a href="install.html#install-version">Anleitung für vba-edit<!-- edition --></a>.</p>
+~~~
 
 ~~~{raw} html
 <div class="tabs">
@@ -38,7 +40,7 @@ Du brauchst Windows und eine Desktopversion von Microsoft Office. Wähle, wie du
 ~~~{raw} html
 <div class="callout">
 <p class="callout-title">Versionsnummer prüfen</p>
-<p>Führe vor dem nächsten Schritt <code>excel-vba --version</code> aus. Dieser Schnelleinstieg verwendet <a href="install.html#install-version">Version 0.6.0</a>. Bei älteren Versionen musst du vor dem Aufruf von <code data-fixed="">check</code> einige Vorsichtsmassnahmen treffen.</p>
+<p>Führe vor dem nächsten Schritt <code>excel-vba --version</code> aus. Bei älteren Versionen musst du vor dem Aufruf von <code data-fixed="">check</code> einige Vorsichtsmassnahmen treffen.</p>
 </div>
 ~~~
 

@@ -63,17 +63,17 @@ from vba_edit import __name__ as package_name
 from vba_edit import __version__ as package_version
 from vba_edit.cli_common import (
     CONFIG_KEY_VBA_DIRECTORY,
+    CONFIG_KEY_PLACEHOLDERS,
     CONFIG_SECTION_GENERAL,
     CONFIG_SECTION_REFERENCES,
     PLACEHOLDER_FILE_VBAPROJECT,
-    _get_cli_explicit_args,
     add_after_export_arguments,
     add_common_option_group,
     add_config_arguments,
     get_placeholders_for_config_key,
     handle_export_with_warnings,
     load_config_file,
-    merge_config_with_args,
+    validate_encoding,
     resolve_all_placeholders,
     validate_header_options,
     get_command_usage,
@@ -235,7 +235,7 @@ class OfficeVBACLI:
             None,
         )
 
-    def _get_config_defaults(self, parser: argparse.ArgumentParser, config: dict) -> dict:
+    def _get_config_defaults(self, parser: argparse.ArgumentParser, config: dict, *, references=False) -> dict:
         defaults = {}
         known_dests = self._collect_parser_dests(parser)
 
@@ -244,12 +244,15 @@ class OfficeVBACLI:
         if isinstance(general_config, dict):
             for key, value in general_config.items():
                 arg_key = key.replace("-", "_")
+                if references and arg_key == "force_overwrite":
+                    # Export permission never authorizes a destructive references sync.
+                    continue
                 if arg_key in known_dests:
                     defaults[arg_key] = value
 
-        # Read [references] section
+        # Reference options must never redirect a source operation to another document.
         refs_config = config.get(CONFIG_SECTION_REFERENCES, {})
-        if isinstance(refs_config, dict):
+        if references and isinstance(refs_config, dict):
             for key, value in refs_config.items():
                 arg_key = key.replace("-", "_")
                 if arg_key in known_dests:
@@ -519,6 +522,15 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
         add_config_arguments(remove_ref_parser)
         add_common_option_group(remove_ref_parser)
 
+        # Common options can appear on either side of the references subcommand.
+        # Only the parent supplies their defaults, so absent child options cannot
+        # overwrite values explicitly supplied on the parent.
+        common = {"verbose", "no_color", "logfile"}
+        for child in refs_subparsers.choices.values():
+            for action in child._actions:
+                if action.dest in common:
+                    action.default = argparse.SUPPRESS
+
         return parser
 
     def validate_paths(self, args: argparse.Namespace) -> None:
@@ -531,7 +543,7 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
         if args.command in ("check", "config-gen"):
             return
 
-        if args.file and not Path(args.file).exists():
+        if getattr(args, "file", None) and not Path(args.file).exists():
             file_type = self.config["file_type"]
             raise FileNotFoundError(f"{file_type.title()} not found: {args.file}")
 
@@ -539,37 +551,15 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
         if args.command == "references":
             return
 
-        if args.vba_directory and PLACEHOLDER_FILE_VBAPROJECT not in args.vba_directory:
+        if args.vba_directory and not any(
+            token in args.vba_directory for token in get_placeholders_for_config_key(CONFIG_KEY_VBA_DIRECTORY)
+        ):
             vba_dir = Path(args.vba_directory)
+            if args.command == "import" and not vba_dir.is_dir():
+                raise FileNotFoundError(f"VBA directory not found: {vba_dir}")
             if not vba_dir.exists():
                 self.logger.info(f"Creating VBA directory: {vba_dir}")
                 vba_dir.mkdir(parents=True, exist_ok=True)
-
-    def _call_handle_export_with_warnings(
-        self,
-        handler,
-        args,
-        *,
-        overwrite: bool,
-        interactive: bool,
-        keep_open: bool = False,
-        save_metadata: bool | None = None,
-        force_overwrite: bool | None = None,
-    ) -> None:
-        """Call the module-level handle_export_with_warnings via runtime lookup.
-
-        NOTE: This indirection ensures test patches applied to vba_edit.excel_vba.handle_export_with_warnings
-        (and then synced into this module) are honored at call time.
-        """
-        module = sys.modules[__name__]
-        module.handle_export_with_warnings(
-            handler,
-            save_metadata=getattr(args, "save_metadata", False) if save_metadata is None else save_metadata,
-            overwrite=overwrite,
-            interactive=interactive,
-            force_overwrite=getattr(args, "force_overwrite", False) if force_overwrite is None else force_overwrite,
-            keep_open=keep_open,
-        )
 
     def _get_refs_file(self, handler) -> Path:
         """Derive the refs.toml path from the handler's document path."""
@@ -594,11 +584,12 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
         from vba_edit.console import info, warning
 
         try:
+            project = handler.get_vba_project()  # Also resolves {file.vbaproject} in vba_dir.
             refs_file = self._get_refs_file(handler)
             if not refs_file.exists():
-                self.logger.debug(f"No references file found at {refs_file}, skipping")
+                self.logger.warning(f"No references file found at {refs_file}, skipping")
                 return True
-            manager = ReferenceManager(handler.doc, vb_project=handler.get_vba_project())
+            manager = ReferenceManager(handler.doc, vb_project=project)
             stats = manager.import_from_toml(str(refs_file))
             added = stats.get("added", 0)
             skipped = stats.get("skipped", 0)
@@ -633,17 +624,14 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
                 extra_notes = self.special_config.get("extra_notes", [])
                 for note in extra_notes:
                     print(note)
-                # region Indirection to ensure test patches to handle_export_with_warnings are honored
-                # once test_excel_vba_cli.py::test_save_metadata_passed_to_handler_edit is adapted,
-                # this can be simplified to a direct call to handle_export_with_warnings
-                self._call_handle_export_with_warnings(
+                handle_export_with_warnings(
                     handler,
-                    args,
+                    save_metadata=getattr(args, "save_metadata", False),
                     overwrite=False,
                     interactive=True,
+                    force_overwrite=getattr(args, "force_overwrite", False),
                     keep_open=True,  # CRITICAL: Must keep document open for edit mode
                 )
-                # endregion
                 # Auto-export references for edit mode initial export
                 if getattr(args, "with_references", False):
                     self._auto_export_references(handler)
@@ -710,6 +698,7 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
     def handle_office_vba_command(self, args: argparse.Namespace) -> None:
         """Handle the office-vba command execution."""
         try:
+            validate_encoding(args.encoding)
             # Initialize logging
             setup_logging(verbose=getattr(args, "verbose", False), logfile=getattr(args, "logfile", None))
             self.logger.debug(f"Starting {self.office_app}-vba command: {args.command}")
@@ -728,12 +717,9 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
                 return  # xlwings handled the command
 
             # Get document path and active document path
-            active_file = None
-            if not args.file:
-                try:
-                    active_file = get_active_office_document(self.office_app)
-                except ApplicationError:
-                    pass
+            active_file = getattr(args, "_active_file", None)
+            if not args.file and not active_file:
+                active_file = get_active_office_document(self.office_app)
 
             try:
                 file_path, vba_dir = get_document_paths(
@@ -783,7 +769,7 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
 
         except KeyboardInterrupt:
             self.logger.info("\nOperation interrupted by user")
-            sys.exit(0)
+            sys.exit(0 if args.command == "edit" else 130)
         except Exception as e:
             self.logger.error(f"Critical error: {str(e)}")
             if getattr(args, "verbose", False):
@@ -866,20 +852,22 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
         args: argparse.Namespace,
         doc_path: str,
         refs_file: Optional[str],
-    ) -> int:
+    ) -> tuple[int, bool]:
         """Execute the specific references subcommand against the given manager.
 
-        Returns the number of references that could not be processed (import only).
+        Return the failure count and whether the document changed.
         """
         from vba_edit.console import info, success
 
         no_default = getattr(args, "no_default", False)
         no_installed = getattr(args, "no_installed", False)
         no_custom = getattr(args, "no_custom", False)
+        changed = False
 
         if subcommand == "add":
             library_path = args.library
-            if manager.add_reference_by_path(library_path):
+            changed = manager.add_reference_by_path(library_path)
+            if changed:
                 success(f"Added reference: {Path(library_path).stem}")
             else:
                 info(f"Reference already exists: {Path(library_path).stem}")
@@ -900,16 +888,19 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
 
         elif subcommand == "remove":
             ref_name = args.ref_name
-            if manager.remove_reference(name=ref_name, skip_if_missing=False):
+            changed = manager.remove_reference(name=ref_name, skip_if_missing=False)
+            if changed:
                 success(f"Removed reference: {ref_name}")
 
         elif subcommand == "validate":
             self._dispatch_refs_validate(manager, doc_path)
 
-        return 0
+        return 0, changed
 
-    def _dispatch_refs_import(self, manager: Any, args: argparse.Namespace, refs_file: Optional[str]) -> int:
-        """Handle the 'references import' subcommand. Returns the number of failed references."""
+    def _dispatch_refs_import(
+        self, manager: Any, args: argparse.Namespace, refs_file: Optional[str]
+    ) -> tuple[int, bool]:
+        """Return failures and whether any references were added or removed."""
         from vba_edit.console import success, warning
 
         if not refs_file or not Path(refs_file).exists():
@@ -926,14 +917,19 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
             skipped = stats.get("skipped", 0)
             removed = stats.get("removed", 0)
             protected = stats.get("protected", 0)
+            mismatches = stats.get("version_mismatches", 0)
             failed = stats.get("failed", 0)
             summary = (
                 f"References synced: {added} added, {skipped} unchanged, "
                 f"{removed} removed, {protected} protected, {failed} failed"
             )
-            if failed:
+            if mismatches:
+                summary += f", {mismatches} version mismatch(es)"
+            if failed or mismatches:
                 warning(summary)
-                warning(f"{failed} reference(s) could not be processed — check log for details")
+                if failed:
+                    warning(f"{failed} reference(s) could not be processed — check log for details")
+                failed += mismatches
             else:
                 success(summary)
         else:
@@ -947,7 +943,7 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
                 warning(f"{failed} reference(s) could not be added — check log for details")
             else:
                 success(summary)
-        return failed
+        return failed, bool(added or stats.get("removed"))
 
     def _dispatch_refs_list(
         self,
@@ -1054,7 +1050,7 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
             doc_path = str(Path(file_arg).resolve())
         else:
             try:
-                doc_path = get_active_office_document(self.office_app)
+                doc_path = getattr(args, "_active_file", None) or get_active_office_document(self.office_app)
             except ApplicationError as e:
                 self.logger.error(str(e))
                 sys.exit(1)
@@ -1073,6 +1069,7 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
         opened_doc = False
         app = None
         doc = None
+        started_app = False
 
         try:
             office_dispatch_ids = {
@@ -1083,26 +1080,24 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
             }
             dispatch_id = office_dispatch_ids[self.office_app]
             app = win32com.client.Dispatch(dispatch_id)
+            started_app = bool(file_arg) and not bool(app.Visible)
             app.Visible = True
 
             doc, opened_doc = self._open_doc_for_references(app, file_arg, doc_path, file_type)
             vb_project = self._access_vb_project(app, doc_path) if self.office_app == "access" else None
             manager = ReferenceManager(doc, vb_project=vb_project)
-            failed = self._dispatch_refs_subcommand(manager, subcommand, args, doc_path, refs_file)
+            failed, changed = self._dispatch_refs_subcommand(manager, subcommand, args, doc_path, refs_file)
 
             # Persist reference changes to disk for mutating subcommands.
             # Must happen here (before finally/_close_refs_doc) because
             # _close_refs_doc uses SaveChanges=False to avoid prompts.
-            if (
-                subcommand in ("add", "import", "remove")
-                and doc is not None
-                and self.office_app in ("excel", "word", "powerpoint")
-            ):
+            if changed and doc is not None and self.office_app in ("excel", "word", "powerpoint"):
                 try:
                     doc.Save()
                     self.logger.debug(f"Document saved after references '{subcommand}' operation")
                 except Exception as save_err:
                     self.logger.warning(f"Could not save document after references '{subcommand}': {save_err}")
+                    failed += 1
 
             # The references that could be processed are saved above; the exit code reports the rest.
             if failed:
@@ -1125,6 +1120,74 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
             sys.exit(1)
         finally:
             self._close_refs_doc(opened_doc, doc, app)
+            if started_app and (opened_doc or doc is None):
+                try:
+                    if self.office_app == "access":
+                        empty = app.CurrentDb() is None
+                    else:
+                        collection = {"excel": "Workbooks", "word": "Documents", "powerpoint": "Presentations"}
+                        empty = getattr(app, collection[self.office_app]).Count == 0
+                    if empty:
+                        app.Quit()
+                except Exception as exc:
+                    self.logger.debug(f"Could not quit {app_name} after references operation: {exc}")
+
+    def _validate_config(self, parser: argparse.ArgumentParser, config: dict) -> None:
+        """Validate the types argparse would require, including options for other commands."""
+        reserved = {"office", "excel", "word", "access", "powerpoint", "advanced"}
+        for section, values in config.items():
+            if not isinstance(values, dict):
+                raise ValueError(f"Place {section!r} inside [general] or [references]")
+            if section not in reserved and section not in (CONFIG_SECTION_GENERAL, CONFIG_SECTION_REFERENCES):
+                raise ValueError(f"Unknown configuration table [{section}]. Use [general] or [references].")
+        actions = {}
+
+        def collect(current):
+            for action in current._actions:
+                if isinstance(action, argparse._SubParsersAction):
+                    for sub in action.choices.values():
+                        collect(sub)
+                elif action.option_strings and action.dest not in {
+                    "conf",
+                    "help",
+                    "version",
+                    "diagram",
+                    "how_it_works",
+                }:
+                    actions[action.dest] = action
+
+        # One config can serve every app. Excel has all common options plus xlwings.
+        collect(parser if self.office_app == "excel" else OfficeVBACLI("excel").create_cli_parser())
+        for section in (CONFIG_SECTION_GENERAL, CONFIG_SECTION_REFERENCES):
+            values = config.get(section, {})
+            for key, value in values.items():
+                action = actions.get(key.replace("-", "_"))
+                if action is None:
+                    raise ValueError(f"Unknown configuration key {key!r} in [{section}]")
+                if isinstance(action, argparse._StoreTrueAction):
+                    valid = isinstance(value, bool)
+                elif action.nargs == "+":
+                    valid = isinstance(value, list) and all(isinstance(pattern, str) for pattern in value)
+                else:
+                    valid = isinstance(value, str) and (action.choices is None or value in action.choices)
+                if not valid:
+                    raise ValueError(f"Invalid configuration value for [{section}] {key}: {value!r}")
+
+    def _resolve_cli_paths(self, args: argparse.Namespace) -> argparse.Namespace:
+        """Resolve paths before logging or mkdir, deferring only the VBA project name."""
+        config_path = getattr(args, "conf", None)
+        args = resolve_all_placeholders(args, config_path)
+        if not getattr(args, "file", None) and args.command in ("edit", "import", "export", "references"):
+            if any("{file." in (getattr(args, key, None) or "") for key in ("vba_directory", "logfile")):
+                args._active_file = get_active_office_document(self.office_app)
+                args = resolve_all_placeholders(args, config_path, args._active_file)
+        for key in CONFIG_KEY_PLACEHOLDERS:
+            path = getattr(args, key, None) or ""
+            if key == CONFIG_KEY_VBA_DIRECTORY and not getattr(args, "xlwings", False):
+                path = path.replace(PLACEHOLDER_FILE_VBAPROJECT, "")
+            if "{file." in path or "{config.path}" in path:
+                raise ValueError(f"Unresolved placeholder in {key}: {path}")
+        return args
 
     def _load_cli_config(self, parser: argparse.ArgumentParser, pre_args: argparse.Namespace) -> Tuple[Any, bool]:
         """Load config file and apply defaults to the parser.
@@ -1139,29 +1202,31 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
         if command in {"edit", "import", "export", "references"} and config_path:
             try:
                 config = load_config_file(config_path)
+                self._validate_config(parser, config)
             except Exception as e:
                 error(f"Error loading configuration file: {e}")
                 config_load_failed = True
             else:
                 subparser = self._get_subparser(parser, command)
                 target_parser = subparser or parser
-                if config_defaults := self._get_config_defaults(target_parser, config):
+                if config_defaults := self._get_config_defaults(
+                    target_parser, config, references=command == "references"
+                ):
                     # Don't let the config file silently set the other side of a mutually
                     # exclusive header pair when the user already specified one on the CLI.
                     if getattr(pre_args, "save_headers", False):
                         config_defaults.pop("in_file_headers", None)
                     if getattr(pre_args, "in_file_headers", False):
                         config_defaults.pop("save_headers", None)
-                    target_parser.set_defaults(**config_defaults)
-                    # For commands with nested sub-parsers (e.g. references list),
-                    # set_defaults on the parent doesn't propagate to sub-parsers.
-                    # Apply matching defaults to each sub-parser as well.
-                    for action in target_parser._actions:
-                        if isinstance(action, argparse._SubParsersAction):
-                            for sub in action.choices.values():
-                                sub_dests = self._collect_parser_dests(sub)
-                                if sub_defaults := {k: v for k, v in config_defaults.items() if k in sub_dests}:
-                                    sub.set_defaults(**sub_defaults)
+                    for sub in (
+                        target_parser,
+                        self._get_subparser(target_parser, getattr(pre_args, "refs_subcommand", None)),
+                    ):
+                        if sub is not None:
+                            dests = {
+                                a.dest for a in sub._actions if a.option_strings and a.default != argparse.SUPPRESS
+                            }
+                            sub.set_defaults(**{k: v for k, v in config_defaults.items() if k in dests})
         return config, config_load_failed
 
     def main(self) -> None:
@@ -1191,18 +1256,7 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
 
             parser = self.create_cli_parser()
             pre_args, _ = parser.parse_known_args()
-            config, config_load_failed = self._load_cli_config(parser, pre_args)
-
-            args = parser.parse_args()
-
-            # Determine which args were explicitly set on the CLI
-            # for robust config merging (handles store_true with defaults correctly)
-            cli_explicit = None
-            if config:
-                try:
-                    cli_explicit = _get_cli_explicit_args(parser, args)
-                except (SystemExit, Exception):
-                    pass  # Fall back to legacy is-None check
+            _, config_load_failed = self._load_cli_config(parser, pre_args)
 
             # A config file that cannot be read stops the command. Carrying on with the defaults
             # would run it without the file and folder the config names, on whatever document
@@ -1211,12 +1265,12 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
                 error("Nothing was done. Correct the configuration file or run the command without --conf.")
                 sys.exit(1)
 
-            # Apply configuration and resolve placeholders BEFORE setting up logging
-            if config and getattr(args, "conf", None):
-                args = merge_config_with_args(args, config, cli_explicit=cli_explicit)
-                args = resolve_all_placeholders(args, args.conf)
-            else:
-                args = resolve_all_placeholders(args, None)
+            # Parser defaults carry configuration values. Parsing again gives
+            # explicit options precedence without merging stale defaults back in.
+            args = parser.parse_args()
+            if hasattr(args, "encoding"):
+                validate_encoding(args.encoding)
+            args = self._resolve_cli_paths(args)
 
             # no_color from a config file is only known now (the --no-color flag was handled above)
             if getattr(args, "no_color", False):
@@ -1236,12 +1290,13 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
 
                 try:
                     if getattr(args, "subcommand", None) == "all":
-                        check_vba_trust_access()  # Check all supported Office applications
+                        passed = check_vba_trust_access()  # Check all supported Office applications
                     else:
-                        check_vba_trust_access(self.office_app)  # Check specific Office app only
+                        passed = check_vba_trust_access(self.office_app)  # Check specific Office app only
                 except Exception as e:
                     self.logger.error(f"Failed to check Trust Access to VBA project object model: {str(e)}")
-                sys.exit(0)
+                    sys.exit(1)
+                sys.exit(0 if passed else 1)
             elif args.command == "config-gen":
                 from vba_edit.config_gen import config_gen_main
 
@@ -1252,6 +1307,9 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
             else:
                 self.handle_office_vba_command(args)
 
+        except KeyboardInterrupt:
+            self.logger.info("\nOperation interrupted by user")
+            sys.exit(130)
         except Exception as e:
             from vba_edit.console import print_exception
 

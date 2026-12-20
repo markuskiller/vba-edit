@@ -4,8 +4,10 @@ Implements the module selection feature requested in GitHub issue #77:
 ``--include`` / ``--exclude`` patterns on ``edit``, ``export`` and ``import``
 restrict which VBA modules are touched.
 
-A pattern is a shell-style glob (``fnmatch``) and is tested, case-insensitively,
-against three views of a component:
+Patterns are case-insensitive shell-style globs. A pattern without a path
+separator matches the module name or filename. A pattern with a separator
+matches only the path relative to the VBA directory, with or without extension.
+For example:
 
 * the bare module name              ``Module1``
 * the source file name              ``Module1.bas``
@@ -89,6 +91,19 @@ class ModuleFilter:
         """
         return any("/" in p for p in self._include_norm + self._exclude_norm)
 
+    def needs_folder_for(self, name: str, extension: str) -> bool:
+        """Skip the annotation lookup when name-only rules already reject the component."""
+        if not self.needs_folder:
+            return False
+        names = (_normalize(name), _normalize(name + extension))
+        if self._match_any(self._exclude_norm, names):
+            return False
+        return (
+            not self._include_norm
+            or any("/" in p for p in self._include_norm)
+            or self._match_any(self._include_norm, names)
+        )
+
     def describe(self) -> str:
         """Human readable summary for log output, e.g. ``include: a, b; exclude: c``."""
         parts = []
@@ -107,8 +122,12 @@ class ModuleFilter:
     # --------------------------------------------------------------- matching
 
     @staticmethod
-    def _match_any(patterns: Sequence[str], candidates: Iterable[str]) -> bool:
-        return any(fnmatch.fnmatchcase(candidate, pattern) for pattern in patterns for candidate in candidates)
+    def _match_any(patterns: Sequence[str], names: Iterable[str], paths: Iterable[str] = ()) -> bool:
+        return any(
+            fnmatch.fnmatchcase(candidate, pattern)
+            for pattern in patterns
+            for candidate in (paths if "/" in pattern else names)
+        )
 
     def matches(self, name: str, filename: Optional[str] = None, relative_path: Optional[str] = None) -> bool:
         """Return True if a component identified by these views passes the filter.
@@ -121,23 +140,22 @@ class ModuleFilter:
         if not self.active:
             return True
 
-        candidates = {_normalize(name)}
+        names = {_normalize(name)}
+        paths = set()
         if filename:
-            candidates.add(_normalize(filename))
+            names.add(_normalize(filename))
         if relative_path:
             rel = _normalize(relative_path)
-            candidates.add(rel)
+            paths.add(rel)
             # Also allow matching the folder-qualified name without extension,
             # e.g. pattern "Utils/Module1" against "Utils/Module1.bas".
             stem, dot, _ext = rel.rpartition(".")
             if dot and "/" not in _ext:
-                candidates.add(stem)
+                paths.add(stem)
 
-        if self._include_norm and not self._match_any(self._include_norm, candidates):
+        if self._include_norm and not self._match_any(self._include_norm, names, paths):
             return False
-        if self._exclude_norm and self._match_any(self._exclude_norm, candidates):
-            return False
-        return True
+        return not self._match_any(self._exclude_norm, names, paths)
 
     def allows_component(self, name: str, extension: str, folder: str = "") -> bool:
         """Filter decision for an in-document component (export side).

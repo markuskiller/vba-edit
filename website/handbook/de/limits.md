@@ -3,6 +3,7 @@
 ~~~{raw} html
 <ul>
 <li><strong>Du brauchst Windows und die Desktopversion von Office.</strong> vba-edit steuert Office über die Automatisierungsschnittstelle von Windows. Office für Mac und Office im Web werden nicht unterstützt.</li>
+<li><strong>OneDrive und SharePoint.</strong> Meldet Office für ein geöffnetes Dokument eine Webadresse, kann vba-edit die lokale Kopie anhand des Dateinamens allein nicht eindeutig erkennen. Speichere und schliesse das Dokument. Gib dann mit <code data-fixed="">--file</code> den lokalen Pfad im synchronisierten Ordner an. Sobald vba-edit das Dokument geöffnet hat, verwendet es die von Office gemeldete Adresse zur Erkennung.</li>
 <li><strong>Das Layout von Formularen gestaltest du in Office.</strong> vba-edit überträgt die <code data-fixed="">.frx</code>-Datei einer UserForm mit. Du kannst sie aber nicht als Text bearbeiten. Bei Access-Formularen und -Berichten exportiert vba-edit nur den Code.</li>
 <li><strong>Bei einseitiger Synchronisierung erkennt <code data-fixed="">edit</code> keine Änderungen im VBA-Editor.</strong> Verwende <code data-fixed="">export</code> oder den experimentellen <a href="bidirectional.html">bidirektionalen Modus</a>.</li>
 <li><strong>Die bidirektionale Bearbeitung unterstützt nur Standard- und Dokumentmodule.</strong> Sie ist noch experimentell.</li>

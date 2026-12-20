@@ -35,7 +35,7 @@
 
 <div class="wrap">
   <div class="page-head">
-    <p class="eyebrow">Guide · describes 0.6.0</p>
+    <p class="eyebrow">Guide · vba-edit</p>
     <h1>Everything vba-edit does</h1>
     <p class="lede">Every command and option, what ends up on disk, the experimental two-way sync, and worked examples. New here? The <a href="quickstart.html">quickstart</a> takes five minutes.</p>
     <div class="setup" role="group" aria-label="Your setup">
@@ -159,7 +159,8 @@
 
       <section id="install">
         <h2>Install</h2>
-        <p><strong>Requirements:</strong> Windows, and a desktop installation of the Office application you want to work with. Version 0.6.0 requires Python 3.11 or later when using uvx or pip. Version 0.5.1 also runs on Python 3.10.</p>
+        <p>You need Windows and a desktop installation of your Office application. For uvx or pip, use Python 3.11 or later. Version 0.5.1 also runs on Python 3.10.</p>
+        <p>The tabs show how to get the <strong>latest stable release</strong>. To match this handbook, see <a href="#install-version">the version-specific instructions</a>.</p>
         <div class="tabs">
           <div class="tablist" role="tablist" aria-label="Ways to run vba-edit">
             <button type="button">uvx</button>
@@ -182,16 +183,15 @@
           </div>
           <div class="tabpanel">
             <p>Standalone executables need no Python. Download them from the <strong>Assets</strong> section of the <a href="https://github.com/markuskiller/vba-edit/releases/latest">latest release</a>: <code data-fixed>excel-vba.exe</code>, <code data-fixed>word-vba.exe</code>, <code data-fixed>powerpoint-vba.exe</code>, <code data-fixed>access-vba.exe</code>.</p>
+            <p>The Windows downloads omit the optional xlwings package. To use <code data-fixed>--xlwings</code> in Excel, install <code data-fixed>vba-edit[all]</code> in a Python environment.</p>
             <p>Open a terminal in the folder you saved them to and start them with a leading <code data-fixed>.\</code>, because PowerShell does not run a program from the current folder otherwise. To call them from any folder, add that folder to your <code data-fixed>PATH</code> and leave the <code data-fixed>.\</code> out.</p>
             <pre class="cmd" data-fixed><span class="p">PS&gt; </span>.\excel-vba.exe --version</pre>
             <p>The executables are not code-signed. Windows SmartScreen and some antivirus products warn about unsigned programs; the <a href="https://github.com/markuskiller/vba-edit/blob/main/SECURITY_VERIFICATION.md">verification guide</a> explains how to check the published SHA256 checksums and build attestations, and <a href="https://github.com/markuskiller/vba-edit/issues/24">issue 24</a> has the background.</p>
           </div>
         </div>
 
-        <h3 id="install-version">Run exactly version 0.6.0</h3>
-        <p>To use the version described in this handbook even after a newer release appears, specify the version on the command line.</p>
-        <pre class="cmd" data-fixed><span class="p">PS&gt; </span>uvx --from vba-edit==0.6.0 excel-vba --version</pre>
-        <p>For a virtual environment, use <code data-fixed>uv pip install vba-edit==0.6.0</code> or <code data-fixed>pip install vba-edit==0.6.0</code>. For the standalone executables, see <strong>Assets</strong> on the <a href="https://github.com/markuskiller/vba-edit/releases/tag/v0.6.0">0.6.0 release page</a>.</p>
+        <h3 id="install-version">Run a specific version</h3>
+        <p>Choose a version from the <a href="https://github.com/markuskiller/vba-edit/releases">release list</a>. After installation, check the version with <code>excel-vba --version</code>.</p>
       </section>
 
       <section id="trust">
@@ -365,7 +365,7 @@ PS C:\Projects\budget&gt; Get-Content src\Reporting.bas</pre>
 
       <section id="check">
         <h2>check</h2>
-        <p>Tests whether the application lets vba-edit reach VBA projects, and tells you what to change if not.</p>
+        <p>Tests whether the application lets vba-edit reach VBA projects and tells you what to change if access fails. The exit code is 0 if every requested check succeeds and 1 otherwise.</p>
         <pre class="cmd"><span class="p">PS&gt; </span>excel-vba check          <span class="c"># this application</span>
 <span class="p">PS&gt; </span>excel-vba check all      <span class="c"># Excel, Word, PowerPoint and Access</span></pre>
         <p>The check creates a scratch file in a temporary folder of its own, tries to read its VBA project, then closes the scratch file and removes the folder. It starts the application if needed and closes it again; an application you already had open stays open, with your documents untouched. If Access already has a database open, the check looks at that database's project and creates nothing.</p>
@@ -452,7 +452,9 @@ minor = 0</pre>
         <h3>Sync: make the document match the file</h3>
         <p>A plain <code data-fixed>references import</code> only adds. With <code data-fixed>--sync</code>, references that are not in the file are removed as well.</p>
         <pre class="cmd"><span class="p">PS&gt; </span>excel-vba references import -r shared-refs.toml --sync</pre>
-        <p>Two protections apply unless you add <code data-fixed>--force-overwrite</code>: default references are never removed, and a file that was exported with filters is refused, because syncing from it would remove exactly the references you chose to leave out.</p>
+        <p>By default, sync keeps default references and refuses filtered exports. Override these safeguards only with <code data-fixed>--force-overwrite</code> or <code data-fixed>force_overwrite = true</code> under <code data-fixed>[references]</code>. The setting under <code data-fixed>[general]</code> applies only to source exports.</p>
+        <p>Sync rejects a file without a references list unless it is an empty export with vba-edit metadata. To request an empty list explicitly, put <code data-fixed>references = []</code> at the top of the file before any table. This can remove all unprotected references.</p>
+        <p>If a library has the requested GUID but a different version, sync keeps the installed version and reports both versions. If a version differs or an addition fails, sync keeps successful additions, skips all removals and exits with code 1. Review the libraries in the VBA editor before retrying.</p>
         <h3 id="with-references">References alongside the code</h3>
         <p><code data-fixed>--with-references</code> on <code data-fixed>export</code>, <code data-fixed>import</code> and <code data-fixed>edit</code> handles the references in the same run. The file is always named <code data-fixed>&lt;document&gt;_refs.toml</code> and lives in the VBA folder.</p>
         <ul>
@@ -531,7 +533,7 @@ PS C:\Projects\budget&gt; Get-Content src\Domain\Invoice.cls -TotalCount 12</pre
         <pre class="cmd"><span class="p">PS&gt; </span>excel-vba import --include "mod_10*.bas" helper.cls        <span class="c"># only what you changed</span>
 <span class="p">PS&gt; </span>excel-vba edit --exclude "Vendor_*" LockedForm.frm         <span class="c"># leave these alone</span>
 <span class="p">PS&gt; </span>excel-vba export --rubberduck-folders --include "Utils/*"  <span class="c"># one folder</span></pre>
-        <p>A pattern is a name or a shell-style glob (<code data-fixed>*</code>, <code data-fixed>?</code>), compared without regard to case against three things: the module name (<code data-fixed>Module1</code>), the file name (<code data-fixed>Helpers_*.cls</code>), and the path relative to the VBA folder (<code data-fixed>Utils/*</code>).</p>
+        <p>A pattern without a slash matches module names (<code data-fixed>Module1</code>) and filenames (<code data-fixed>Helpers_*.cls</code>). A pattern with a slash (<code data-fixed>Utils/*</code>) matches paths relative to the VBA folder. Both accept shell wildcards (<code data-fixed>*</code>, <code data-fixed>?</code>) and ignore case.</p>
         <ul>
           <li><code data-fixed>--include</code> keeps only matching modules. <code data-fixed>--exclude</code> drops matching modules and is applied afterwards, so it wins.</li>
           <li>Both take several patterns and can be repeated. Quote patterns that contain <code data-fixed>*</code> so the shell passes them through.</li>
@@ -575,13 +577,13 @@ PS C:\Projects\budget&gt; excel-vba export -f Budget.xlsm --vba-directory src --
         <dl class="opts">
           <div><dt>Existing files</dt><dd><code data-fixed>export</code> counts the VBA files already in the folder and asks before overwriting them. The default answer is No.</dd></div>
           <div><dt>Header mode change</dt><dd>When the header option differs from the previous export, vba-edit tells you, re-exports the modules and cleans up <code data-fixed>.header</code> files that are no longer needed.</dd></div>
-          <div><dt>UserForms without headers</dt><dd>Never silently accepted, on export or on import. See <a href="#headers">headers</a>.</dd></div>
+          <div><dt>UserForms without headers</dt><dd>If a UserForm needs a header option, export and one-way edit stop before writing modules. See <a href="#headers">headers</a>.</dd></div>
           <div><dt>Failed updates</dt><dd>If replacing a module's code fails half-way, the previous code is restored rather than leaving the module empty. A class module or UserForm that is replaced as a whole is copied first and put back if the new version cannot be imported (<a href="#after-a4">after 0.6.0a4</a>).</dd></div>
         </dl>
         <h3>--force-overwrite</h3>
         <p>For scripts, <code data-fixed>--force-overwrite</code> answers the prompts for you and proceeds. It does not switch off the UserForm check.</p>
         <pre class="cmd"><span class="p">PS&gt; </span>excel-vba export -f Budget.xlsm --vba-directory src --force-overwrite</pre>
-        <p>Without it, a run that cannot ask (because nobody is at the keyboard) treats the question as answered with No and exports nothing.</p>
+        <p>If the command cannot read an answer, it exports nothing and exits with code 1. In one-way edit mode, skipping prompts still leaves existing source files in place when the header mode is unchanged.</p>
       </section>
 
       <section id="output">
@@ -639,6 +641,7 @@ PS C:\Projects\budget&gt; excel-vba edit -f Budget.xlsm --vba-directory src --bi
           </tbody>
         </table></div>
         <p>Excluded components are simply not part of the session. To change them, stop and use <code data-fixed>import</code> or a one-way <code data-fixed>edit</code>.</p>
+        <p>Module names can include non-ASCII letters, for example <code data-fixed>Grüsse</code>. Which names Office accepts depends on the Windows code page. If a name is unsafe as a filename, the session warns and skips that module.</p>
 
         <h3>When it pauses</h3>
         <p>A paused module is left alone on both sides until you decide. Other modules keep syncing. A module is paused when:</p>
@@ -716,6 +719,7 @@ PS C:\Projects\budget&gt; excel-vba export --conf vba-config.toml</pre>
             <tr><td><code data-fixed>detect_encoding</code></td><td>switch</td><td><code data-fixed>--detect-encoding</code></td></tr>
             <tr><td><code data-fixed>with_references</code></td><td>switch</td><td><code data-fixed>--with-references</code></td></tr>
             <tr><td><code data-fixed>bidirectional</code></td><td>switch</td><td><code data-fixed>--bidirectional</code> (edit)</td></tr>
+            <tr><td><code data-fixed>xlwings</code></td><td>switch</td><td><code data-fixed>--xlwings</code> (Excel with Python)</td></tr>
             <tr><td><code data-fixed>skip_empty</code></td><td>switch</td><td><code data-fixed>--skip-empty</code> (export, import)</td></tr>
             <tr><td><code data-fixed>keep_open</code>, <code data-fixed>open_folder</code></td><td>switch</td><td><code data-fixed>--keep-open</code> (export), <code data-fixed>--open-folder</code></td></tr>
             <tr><td><code data-fixed>force_overwrite</code></td><td>switch</td><td><code data-fixed>--force-overwrite</code></td></tr>
@@ -727,10 +731,12 @@ PS C:\Projects\budget&gt; excel-vba export --conf vba-config.toml</pre>
           <thead><tr><th>[references]</th><th>Value</th><th>Same as</th></tr></thead>
           <tbody>
             <tr><td><code data-fixed>refs_file</code></td><td>path</td><td><code data-fixed>--refs-file</code> of the <code data-fixed>references</code> commands</td></tr>
+            <tr><td><code data-fixed>force_overwrite</code></td><td>switch</td><td><code data-fixed>--force-overwrite</code> for reference sync only</td></tr>
             <tr><td><code data-fixed>no_default</code>, <code data-fixed>no_installed</code>, <code data-fixed>no_custom</code></td><td>switch</td><td>the list and export filters</td></tr>
           </tbody>
         </table></div>
-        <p>A key that does not apply to the command you run is ignored, so one file can hold export-only and edit-only settings side by side. The sections <code data-fixed>[office]</code>, <code data-fixed>[excel]</code>, <code data-fixed>[word]</code>, <code data-fixed>[access]</code> and <code data-fixed>[powerpoint]</code> are reserved for later use.</p>
+        <p>Put options under <code data-fixed>[general]</code> or <code data-fixed>[references]</code>. A top-level option, unknown table or key, or invalid value type stops the command before it opens a document. Use unquoted booleans. You can keep valid options for several commands in one file. Each command applies only the options it supports.</p>
+        <p>The tables <code data-fixed>[office]</code>, <code data-fixed>[excel]</code>, <code data-fixed>[word]</code>, <code data-fixed>[access]</code>, <code data-fixed>[powerpoint]</code> and <code data-fixed>[advanced]</code> are reserved for later use.</p>
         <div class="callout">
           <p class="callout-title">Colours in 0.6.0a4</p>
           <p>Up to 0.6.0a4 the <code data-fixed>no_color</code> key is ignored; there, pass <code data-fixed>--no-color</code> on the command line or set the <code data-fixed>NO_COLOR</code> environment variable. The key works in versions <a href="#after-a4">after 0.6.0a4</a>.</p>
@@ -787,7 +793,7 @@ vba_directory = <span class="s">"{file.path}/{file.name}-vba"</span>   <span cla
 
         <h3 id="apps-excel">Excel</h3>
         <p><code data-fixed>ThisWorkbook</code> and every sheet have their own module, which exports as a <code data-fixed>.cls</code> file. Workbooks often carry many empty sheet modules; <code data-fixed>--skip-empty</code> keeps them out of your folder.</p>
-        <p><strong>The xlwings wrapper.</strong> vba-edit grew out of the VBA editing feature of <a href="https://www.xlwings.org/">xlwings</a>. <code data-fixed>--xlwings</code> (short <code data-fixed>-x</code>) hands the command to xlwings instead, for comparison or as a fallback. xlwings must be installed. In this mode only the file, the folder and <code data-fixed>--verbose</code> are passed on: headers, folders, filters, references and config files are features of the native mode and do not apply.</p>
+        <p><strong>The xlwings wrapper.</strong> vba-edit grew out of the VBA editing feature of <a href="https://www.xlwings.org/">xlwings</a>. With the Python package and xlwings installed, <code data-fixed>--xlwings</code> (short <code data-fixed>-x</code>) runs the command through xlwings. vba-edit reads the config first and passes on the file, working folder and <code data-fixed>--verbose</code>. Headers, Rubberduck folders, filters and references require native mode. Standalone executables omit xlwings.</p>
         <pre class="cmd" data-fixed><span class="p">PS&gt; </span>excel-vba edit -f Budget.xlsm --vba-directory src --xlwings</pre>
 
         <h3 id="apps-word">Word</h3>
@@ -1001,6 +1007,7 @@ exclude = [<span class="s">"Vendor_*"</span>, <span class="s">"JsonConverter"</s
         <h2>Known limitations</h2>
         <ul>
           <li><strong>Windows and desktop Office only.</strong> vba-edit drives Office through its Windows automation interface. Office for Mac and Office on the web are not supported.</li>
+          <li><strong>OneDrive and SharePoint.</strong> If Office identifies an open document by a web address, vba-edit cannot verify the local copy by filename alone. Save and close the document, then use <code data-fixed>--file</code> with its local path in the synced folder. Once vba-edit opens it, the session tracks the identity reported by Office.</li>
           <li><strong>Form layouts are designed in Office.</strong> The <code data-fixed>.frx</code> of a UserForm is carried along but not editable as text, and Access forms and reports export only their code.</li>
           <li><strong>One-way <code data-fixed>edit</code> does not notice changes in the VBA editor.</strong> Use <code data-fixed>export</code>, or the experimental <a href="#bidirectional">bidirectional mode</a>.</li>
           <li><strong>Bidirectional editing covers standard and document modules only,</strong> and is experimental.</li>
@@ -1012,7 +1019,7 @@ exclude = [<span class="s">"Vendor_*"</span>, <span class="s">"JsonConverter"</s
 
       <section id="versions">
         <h2>Versions</h2>
-        <p>This guide describes <strong>0.6.0</strong>. The <span class="badge new">0.6</span> badge marks features introduced in this release. The full history is in the <a href="https://github.com/markuskiller/vba-edit/blob/v0.6.0/CHANGELOG.md">changelog</a>.</p>
+        <p>This guide describes vba-edit<!-- edition -->. The <span class="badge new">0.6</span> badge marks features introduced in 0.6.0. The full history is in the <a href="https://github.com/markuskiller/vba-edit/blob/main/CHANGELOG.md">changelog</a>.</p>
         <h3>New in 0.6.0</h3>
         <ul>
           <li><a href="#bidirectional">Bidirectional editing</a> (experimental), with the focus-loss trigger contributed by @russ-who.</li>
@@ -1082,7 +1089,7 @@ exclude = [<span class="s">"Vendor_*"</span>, <span class="s">"JsonConverter"</s
       <a href="index.html">Home</a>
       <a href="quickstart.html">Quickstart</a>
       <a href="https://github.com/markuskiller/vba-edit">GitHub</a>
-      <a href="https://github.com/markuskiller/vba-edit/blob/v0.6.0/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/markuskiller/vba-edit/blob/main/CHANGELOG.md">Changelog</a>
       <a href="https://github.com/markuskiller/vba-edit/issues">Issues</a>
     </nav>
   </div>

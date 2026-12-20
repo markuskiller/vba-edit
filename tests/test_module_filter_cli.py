@@ -104,9 +104,9 @@ def test_include_exclude_not_on_check_command():
     assert not hasattr(args, "exclude")
 
 
-@patch("vba_edit.excel_vba.ExcelVBAHandler")
-@patch("vba_edit.excel_vba.get_document_paths")
-@patch("vba_edit.excel_vba.setup_logging")
+@patch("vba_edit.office_cli.ExcelVBAHandler")
+@patch("vba_edit.office_cli.get_document_paths")
+@patch("vba_edit.office_cli.setup_logging")
 def test_include_exclude_passed_to_handler(mock_logging, mock_get_paths, mock_handler):
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp_path = Path(tmpdir)
@@ -125,9 +125,9 @@ def test_include_exclude_passed_to_handler(mock_logging, mock_get_paths, mock_ha
         assert call_kwargs["exclude"] == ["Vendor_*"]
 
 
-@patch("vba_edit.excel_vba.ExcelVBAHandler")
-@patch("vba_edit.excel_vba.get_document_paths")
-@patch("vba_edit.excel_vba.setup_logging")
+@patch("vba_edit.office_cli.ExcelVBAHandler")
+@patch("vba_edit.office_cli.get_document_paths")
+@patch("vba_edit.office_cli.setup_logging")
 def test_filter_defaults_passed_as_none(mock_logging, mock_get_paths, mock_handler):
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp_path = Path(tmpdir)

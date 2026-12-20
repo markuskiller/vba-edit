@@ -335,7 +335,8 @@ except ImportError:
             # Combine args into single string
             text = " ".join(str(arg) for arg in args)
             # Remove Rich markup using shared utility
-            text = strip_rich_markup(text)
+            if kwargs.get("markup", True):
+                text = strip_rich_markup(text)
             # Filter kwargs to only print-compatible ones
             print_kwargs = {k: v for k, v in kwargs.items() if k in ("file", "end", "sep")}
             print_kwargs.setdefault("file", self.file)
@@ -344,6 +345,16 @@ except ImportError:
     console = DummyConsole()
     error_console = DummyConsole(stderr=True)
     RICH_AVAILABLE = False
+
+
+def _print_literal(target, style, message, *, prefix="", **kwargs):
+    """Style trusted decorations separately from literal filenames and messages."""
+    if RICH_AVAILABLE and not _colors_disabled:
+        value = Text.assemble((prefix, style), " ", str(message)) if prefix else Text(str(message), style=style)
+    else:
+        value = f"{prefix} {message}" if prefix else message
+    kwargs["markup"] = False
+    target.print(value, **kwargs)
 
 
 def success(message: str, **kwargs):
@@ -357,7 +368,7 @@ def success(message: str, **kwargs):
         success("Export completed successfully!")
         # Output: ✓ Export completed successfully! (in green)
     """
-    console.print(f"[success]✓[/success] {message}", **kwargs)
+    _print_literal(console, "success", message, prefix="✓", **kwargs)
 
 
 def error(message: str, **kwargs):
@@ -371,7 +382,7 @@ def error(message: str, **kwargs):
         error("Failed to open document")
         # Output: ✗ Failed to open document (in red)
     """
-    error_console.print(f"[error]✗[/error] {message}", **kwargs)
+    _print_literal(error_console, "error", message, prefix="✗", **kwargs)
 
 
 def warning(message: str, **kwargs):
@@ -385,7 +396,7 @@ def warning(message: str, **kwargs):
         warning("Found existing files")
         # Output: ⚠ Found existing files (in yellow)
     """
-    console.print(f"[warning]⚠[/warning] {message}", **kwargs)
+    _print_literal(console, "warning", message, prefix="⚠", **kwargs)
 
 
 def info(message: str, **kwargs):
@@ -399,7 +410,7 @@ def info(message: str, **kwargs):
         info("Using document: workbook.xlsm")
         # Output: Using document: workbook.xlsm (in cyan)
     """
-    console.print(f"[info]{message}[/info]", **kwargs)
+    _print_literal(console, "info", message, **kwargs)
 
 
 def dim(message: str, **kwargs):
@@ -413,7 +424,7 @@ def dim(message: str, **kwargs):
         dim("(Press Ctrl+C to stop)")
         # Output: (Press Ctrl+C to stop) (in gray)
     """
-    console.print(f"[dim]{message}[/dim]", **kwargs)
+    _print_literal(console, "dim", message, **kwargs)
 
 
 def print_command(command: str, **kwargs):
@@ -427,7 +438,7 @@ def print_command(command: str, **kwargs):
         print_command("excel-vba export")
         # Output: excel-vba export (in cyan bold)
     """
-    console.print(f"[command]{command}[/command]", **kwargs)
+    _print_literal(console, "command", command, **kwargs)
 
 
 def print_path(path: str, **kwargs):
@@ -441,7 +452,7 @@ def print_path(path: str, **kwargs):
         print_path("src/vba_edit/Module1.bas")
         # Output: src/vba_edit/Module1.bas (in blue)
     """
-    console.print(f"[path]{path}[/path]", **kwargs)
+    _print_literal(console, "path", path, **kwargs)
 
 
 def print_exception(exc: Exception, **kwargs):
@@ -481,7 +492,7 @@ def print_action(action: str, **kwargs):
         print_action("Watching for changes...")
         # Output: Watching for changes... (in magenta)
     """
-    console.print(f"[action]{action}[/action]", **kwargs)
+    _print_literal(console, "action", action, **kwargs)
 
 
 def disable_colors():
@@ -507,7 +518,8 @@ def disable_colors():
         def print(self, *args, **kwargs):
             text = " ".join(str(arg) for arg in args)
             # Strip Rich markup using shared utility
-            text = strip_rich_markup(text)
+            if kwargs.get("markup", True):
+                text = strip_rich_markup(text)
             print_kwargs = {k: v for k, v in kwargs.items() if k in ("file", "end", "sep")}
             print_kwargs.setdefault("file", self.file)
             print(text, **print_kwargs)

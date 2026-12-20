@@ -4,11 +4,12 @@ Integration tests for VBA Reference Management.
 These tests require Excel to be installed and VBA trust enabled.
 They test the ReferenceManager with real Excel COM objects.
 
-Run with: pytest tests/test_reference_manager_integration.py -v
-Skip with: pytest tests/ -v (integration tests auto-skip without explicit run)
+Integration tests are deselected by default. Opt in with -m integration on a dedicated Office VM.
 """
 
+import gc
 import tempfile
+import weakref
 from pathlib import Path
 
 import pytest
@@ -20,35 +21,31 @@ from vba_edit.reference_manager import ReferenceManager
 
 @pytest.fixture(scope="module")
 def excel_app():
-    """Create Excel application for integration tests."""
-    excel = win32com.client.Dispatch("Excel.Application")
-    excel.Visible = False
-    excel.DisplayAlerts = False
-    yield excel
-
+    """Run in a private Excel instance and leave any unexpected documents open."""
+    excel = win32com.client.DispatchEx("Excel.Application")
     try:
-        for i in range(excel.Workbooks.Count, 0, -1):
-            try:
-                excel.Workbooks(i).Saved = True
-                excel.Workbooks(i).Close(SaveChanges=False)
-            except Exception:
-                pass
-        excel.Quit()
-    except Exception:
-        pass
+        excel.Visible = False
+        # Pytest keeps fixture results until after module teardown. Own the COM
+        # objects in the generators so no workbook proxy outlives Excel.Quit().
+        yield weakref.proxy(excel)
+    finally:
+        # Release any VBProject proxies held by exception traceback cycles
+        # while the COM server is still available.
+        gc.collect()
+        if excel.Workbooks.Count == 0:
+            excel.Quit()
+        else:
+            excel.Visible = True
 
 
 @pytest.fixture
 def test_workbook(excel_app):
     """Create a test workbook for each test."""
     wb = excel_app.Workbooks.Add()
-    yield wb
-
     try:
-        wb.Saved = True
+        yield weakref.proxy(wb)
+    finally:
         wb.Close(SaveChanges=False)
-    except Exception:
-        pass
 
 
 @pytest.mark.integration

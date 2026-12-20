@@ -27,29 +27,8 @@ class TestExcelDataFidelity:
 
     @pytest.fixture(scope="class")
     def excel_app(self):
-        """Get Excel application instance.
-
-        Safety check: Skips tests if Excel has open workbooks (data loss prevention).
-        Override with environment variable: PYTEST_ALLOW_EXCEL_FORCE_QUIT=1
-        """
-        import os
-        from .helpers import check_excel_is_safe_to_use
-
-        # Check environment variable override
-        allow_force_quit = os.environ.get("PYTEST_ALLOW_EXCEL_FORCE_QUIT", "0") == "1"
-
-        if not allow_force_quit:
-            # Check if it's safe to proceed
-            is_safe, message = check_excel_is_safe_to_use()
-            if not is_safe:
-                pytest.skip(
-                    "Excel integration tests skipped - Excel has open workbooks. "
-                    "Close Excel and try again, or set PYTEST_ALLOW_EXCEL_FORCE_QUIT=1"
-                )
-
-        app = get_or_create_app("excel")
-
-        return app
+        """Use the private test instance after the collection safety check."""
+        return get_or_create_app("excel")
 
     @pytest.fixture
     def test_workbook(self, excel_app, tmp_path, request):
@@ -65,6 +44,7 @@ class TestExcelDataFidelity:
         original_display_alerts = excel_app.DisplayAlerts
         excel_app.DisplayAlerts = False
 
+        wb = None
         try:
             # Create workbook
             wb = excel_app.Workbooks.Add()
@@ -88,20 +68,10 @@ class TestExcelDataFidelity:
             wb.SaveAs(str(wb_path), FileFormat=52)  # 52 = xlOpenXMLWorkbookMacroEnabled
 
             yield wb, wb_path
-
-            # Cleanup - Don't close, just mark as saved and let pytest handle it
-            # Closing can hang waiting for invisible dialogs
-            try:
-                wb.Saved = True  # Mark as saved to prevent prompts
-                # Don't call Close() - let the session cleanup handle it
-            except Exception:
-                pass
         finally:
-            # Restore original DisplayAlerts setting
-            try:
-                excel_app.DisplayAlerts = original_display_alerts
-            except Exception:
-                pass
+            if wb is not None:
+                wb.Close(SaveChanges=False)
+            excel_app.DisplayAlerts = original_display_alerts
 
     def generate_test_code_standard_module(self) -> str:
         """Generate 150+ line test code for standard module."""
@@ -722,21 +692,11 @@ class TestExcelDataFidelity:
             "' This must be imported to the ThisWorkbook document module, not as a separate module",
             "",
             "Private Sub Workbook_Open()",
-            '    MsgBox "Workbook opened at " & Now(), vbInformation',
-            '    Debug.Print "Workbook_Open event fired"',
+            '    Debug.Print "Workbook opened at " & Now()',
             "End Sub",
             "",
             "Private Sub Workbook_BeforeClose(Cancel As Boolean)",
-            "    Dim response As VbMsgBoxResult",
-            "    ",
-            '    response = MsgBox("Save changes before closing?", vbYesNoCancel)',
-            "    ",
-            "    Select Case response",
-            "        Case vbYes",
-            "            ThisWorkbook.Save",
-            "        Case vbCancel",
-            "            Cancel = True",
-            "    End Select",
+            '    Debug.Print "Closing workbook at " & Now()',
             "End Sub",
             "",
             "Private Sub Workbook_BeforeSave(ByVal SaveAsUI As Boolean, Cancel As Boolean)",
@@ -765,7 +725,7 @@ class TestExcelDataFidelity:
             "    ",
             "    Application.ScreenUpdating = True",
             "    ",
-            '    MsgBox "All data refreshed", vbInformation',
+            '    Debug.Print "All data refreshed"',
             "End Sub",
         ]
 

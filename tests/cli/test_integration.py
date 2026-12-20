@@ -1,10 +1,12 @@
 """Integration tests with real Office documents."""
 
+import json
+
 import pytest
 
 from vba_edit.office_vba import RUBBERDUCK_FOLDER_PATTERN
 
-from .helpers import CLITester, temp_office_doc
+from .helpers import CLITester
 
 
 class TestCLIIntegration:
@@ -73,18 +75,7 @@ class TestCLIIntegration:
             f"Expected folder 'Business.Domain', but found '{folder_match.group(1)}'"
         )
 
-        # Check if the file is in the expected subdirectory (optional verification)
-        business_dir = vba_dir / "Business" / "Domain"
-        if business_dir.exists():
-            # File should be in the Business/Domain subdirectory
-            assert class_file.parent == business_dir, (
-                f"TestClass.cls should be in {business_dir}, but found in {class_file.parent}"
-            )
-        else:
-            # If folder structure wasn't created, file should be in root
-            assert class_file.parent == vba_dir, (
-                f"TestClass.cls should be in root {vba_dir}, but found in {class_file.parent}"
-            )
+        assert class_file.parent == vba_dir / "Business" / "Domain"
 
     @pytest.mark.integration
     @pytest.mark.com
@@ -157,7 +148,7 @@ class TestSafetyFeaturesIntegration:
         )
 
         # Should succeed without user interaction
-        assert result.returncode == 0 or "No VBA components found" in (result.stdout + result.stderr)
+        assert result.returncode == 0, result.stdout + result.stderr
 
     @pytest.mark.integration
     @pytest.mark.com
@@ -172,10 +163,9 @@ class TestSafetyFeaturesIntegration:
             ["export", "-f", str(temp_office_doc), "--vba-directory", str(vba_dir), "--save-headers", "--keep-open"]
         )
 
-        # Check for .header files (may or may not exist depending on components)
-        # The test just verifies the option doesn't cause errors
-        if vba_dir.exists():
-            _ = list(vba_dir.glob("*.header"))  # Check doesn't crash
+        header = (vba_dir / "TestModule.header").read_text(encoding="cp1252")
+        assert 'Attribute VB_Name = "TestModule"' in header
+        assert "Attribute VB_Name" not in (vba_dir / "TestModule.bas").read_text(encoding="cp1252")
 
     @pytest.mark.integration
     @pytest.mark.com
@@ -190,7 +180,9 @@ class TestSafetyFeaturesIntegration:
             ["export", "-f", str(temp_office_doc), "--vba-directory", str(vba_dir), "--in-file-headers", "--keep-open"]
         )
 
-        assert vba_dir.exists()
+        code = (vba_dir / "TestModule.bas").read_text(encoding="cp1252")
+        assert 'Attribute VB_Name = "TestModule"' in code
+        assert not (vba_dir / "TestModule.header").exists()
 
     @pytest.mark.integration
     @pytest.mark.com
@@ -215,12 +207,8 @@ class TestSafetyFeaturesIntegration:
 
         # Check metadata file
         metadata_file = vba_dir / "vba_metadata.json"
-        if metadata_file.exists():
-            import json
-
-            metadata = json.loads(metadata_file.read_text())
-            assert "header_mode" in metadata
-            assert metadata["header_mode"] == "inline"
+        metadata = json.loads(metadata_file.read_text(encoding="utf-8"))
+        assert metadata["header_mode"] == "inline"
 
     @pytest.mark.integration
     @pytest.mark.com
@@ -258,15 +246,12 @@ class TestSafetyFeaturesIntegration:
         )
 
         # Should succeed without prompts
-        assert result.returncode == 0 or "No VBA components found" in (result.stdout + result.stderr)
+        assert result.returncode == 0, result.stdout + result.stderr
 
         # Check metadata updated
         metadata_file = vba_dir / "vba_metadata.json"
-        if metadata_file.exists():
-            import json
-
-            metadata = json.loads(metadata_file.read_text())
-            assert metadata["header_mode"] == "separate"
+        metadata = json.loads(metadata_file.read_text(encoding="utf-8"))
+        assert metadata["header_mode"] == "separate"
 
     @pytest.mark.integration
     @pytest.mark.com
@@ -289,7 +274,7 @@ class TestSafetyFeaturesIntegration:
 
         # Should work (if document exists)
         # -f is correctly interpreted as --file
-        assert result.returncode == 0 or "not found" in result.stderr.lower()
+        assert result.returncode == 0, result.stdout + result.stderr
 
     @pytest.mark.integration
     @pytest.mark.com

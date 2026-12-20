@@ -3,7 +3,7 @@
 import tempfile
 from contextlib import contextmanager
 from pathlib import Path
-from unittest.mock import Mock, PropertyMock, patch
+from unittest.mock import MagicMock, Mock, PropertyMock, patch
 
 import pytest
 import pythoncom
@@ -16,6 +16,13 @@ from vba_edit.office_vba import (
     VBAModuleType,
     WordVBAHandler,
 )
+
+
+@pytest.fixture(autouse=True)
+def no_running_access():
+    """Handler construction must never attach to a live Access database."""
+    with patch("win32com.client.GetActiveObject", side_effect=RuntimeError("not running")):
+        yield
 
 
 @pytest.fixture
@@ -139,6 +146,19 @@ def mock_word_handler(temp_dir, mock_document):
         mock.setup()
         yield mock.handler
         mock.cleanup()
+
+
+@pytest.fixture
+def one_module_project():
+    """A COM collection that writes the same text as VBComponent.Export."""
+    module = Mock(Name="Module1", Type=1)
+    module.CodeModule.CountOfLines = 2
+    module.Export.side_effect = lambda path: Path(path).write_text(
+        'Attribute VB_Name = "Module1"\nSub Updated()\nEnd Sub\n', encoding="ascii"
+    )
+    components = MagicMock(Count=1)
+    components.__iter__.return_value = [module]
+    return Mock(VBComponents=components)
 
 
 @pytest.fixture
@@ -752,7 +772,7 @@ class TestSafetyFeatures:
             (AccessVBAHandler, ".accdb"),
         ],
     )
-    def test_export_vba_non_interactive_no_warning(self, temp_dir, handler_class, extension):
+    def test_export_vba_non_interactive_no_warning(self, temp_dir, handler_class, extension, one_module_project):
         """Test export_vba with interactive=False doesn't raise warnings."""
         doc_path = temp_dir / f"test{extension}"
         doc_path.touch()
@@ -765,18 +785,10 @@ class TestSafetyFeatures:
 
             # Mock the necessary methods
             handler.is_document_open = Mock(return_value=True)
-            handler.get_vba_project = Mock(return_value=Mock(VBComponents=Mock()))
-            handler._export_components = Mock()
+            handler.get_vba_project = Mock(return_value=one_module_project)
 
-            # With interactive=False, should not raise warning
-            # (will fail for other reasons since we're mocking, but shouldn't raise VBAExportWarning)
-            try:
-                handler.export_vba(save_metadata=False, overwrite=True, interactive=False)
-            except VBAExportWarning:
-                pytest.fail("Should not raise VBAExportWarning when interactive=False")
-            except Exception:
-                # Other exceptions are fine for this test
-                pass
+            handler.export_vba(save_metadata=False, overwrite=True, interactive=False)
+            assert "Sub Updated()" in (temp_dir / "Module1.bas").read_text(encoding="ascii")
 
     @pytest.mark.parametrize(
         "handler_class,extension",
@@ -813,7 +825,7 @@ class TestSafetyFeatures:
             (AccessVBAHandler, ".accdb"),
         ],
     )
-    def test_metadata_includes_header_mode(self, temp_dir, handler_class, extension):
+    def test_metadata_includes_header_mode(self, temp_dir, handler_class, extension, one_module_project):
         """Test that metadata file includes header_mode field."""
         doc_path = temp_dir / f"test{extension}"
         doc_path.touch()
@@ -826,23 +838,16 @@ class TestSafetyFeatures:
 
             # Mock the necessary methods
             handler.is_document_open = Mock(return_value=True)
-            handler.get_vba_project = Mock(return_value=Mock(VBComponents=Mock()))
-            handler._export_components = Mock()
+            handler.get_vba_project = Mock(return_value=one_module_project)
 
-            try:
-                handler.export_vba(save_metadata=True, overwrite=True, interactive=False)
-            except Exception:
-                # May fail due to mocking, but metadata should be written
-                pass
+            handler.export_vba(save_metadata=True, overwrite=True, interactive=False)
+            assert 'Attribute VB_Name = "Module1"' in (temp_dir / "Module1.bas").read_text(encoding="ascii")
 
-            # Check metadata file
-            metadata_file = temp_dir / "vba_metadata.json"
-            if metadata_file.exists():
-                import json
+            import json
 
-                metadata = json.loads(metadata_file.read_text())
-                assert "header_mode" in metadata
-                assert metadata["header_mode"] == "inline"
+            metadata = json.loads((temp_dir / "vba_metadata.json").read_text(encoding="utf-8"))
+            assert metadata["header_mode"] == "inline"
+            assert "Module1" in metadata["encodings"]
 
 
 def test_handle_form_binary_import_skips_same_file(temp_dir):

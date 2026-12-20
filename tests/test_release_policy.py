@@ -2,16 +2,74 @@
 
 import io
 import json
-from importlib.util import module_from_spec, spec_from_file_location
+import re
 import sys
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+from urllib.error import HTTPError
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[1] / ".github" / "scripts" / "check_release.py"
+GITHUB = Path(__file__).resolve().parents[1] / ".github"
+SCRIPT = GITHUB / "scripts" / "check_release.py"
 SHA = "a" * 40
 TAG = "v0.6.1a1"
+
+
+def workflow(name):
+    return (GITHUB / "workflows" / name).read_text(encoding="utf-8")
+
+
+def publish_job(name):
+    body = workflow("publish.yaml").split(f"\n  {name}:\n", 1)[1]
+    return re.split(r"^  [\w-]+:", body, maxsplit=1, flags=re.MULTILINE)[0]
+
+
+def test_prerelease_handbook_can_fast_forward_existing_branch():
+    job = publish_job("prerelease-handbook")
+    assert "fetch-depth: 0" in job
+    assert "run: git push origin HEAD:refs/heads/prerelease" in job
+    assert "--force" not in job
+
+
+def test_binary_releases_run_gate_before_building_and_attaching():
+    job = workflow("build-binaries.yml").split("\n  build-binaries:\n", 1)[1]
+    validation = next(step for step in job.split("\n    - name: ") if "check_release.py" in step)
+    assert "if: github.event_name == 'release'" in validation
+    assert "run: python .github/scripts/check_release.py" in validation
+    assert job.index("actions/checkout@") < job.index(validation) < job.index("python create_binaries.py")
+    assert (
+        job.index(validation)
+        < job.index("actions/attest-build-provenance@")
+        < job.index("softprops/action-gh-release@")
+    )
+
+
+def test_manual_recovery_builds_tagged_sources_with_current_gate():
+    job = publish_job("publish-satellites-manual")
+    assert job.index("ref: refs/tags/") < job.index("../gate/.github/scripts/check_release.py") < job.index("uv build")
+    assert "working-directory: release" in job
+    assert "packages-dir: release/satellite-dist/" in job
+
+
+@pytest.mark.parametrize("name", ["lint.yaml", "test.yaml"])
+def test_release_script_changes_trigger_ci(name):
+    triggers = workflow(name).split("paths-ignore:")[1:]
+    assert len(triggers) == 2
+    for trigger in triggers:
+        assert trigger.index("!.github/scripts/**") > trigger.index(".github/**")
+
+
+def test_handbook_checks_commands_on_windows():
+    tests = workflow("test.yaml")
+    assert "python website/tools/check_commands.py" in tests
+    assert "codex/sphinx-handbook-preview" not in workflow("handbook-preview.yml")
+
+
+def test_format_check_covers_build_and_release_scripts():
+    command = next(line for line in workflow("lint.yaml").splitlines() if "ruff format --check" in line)
+    assert {".github/scripts", "website", "create_binaries.py"} <= set(command.split())
 
 
 def release(**changes):
@@ -66,7 +124,8 @@ def test_stable_and_prerelease_are_distinct(gate):
         gate.check_release(release(), TAG, "0.6.1a2", SHA)
 
 
-def test_release_requires_dev_tip_and_published_event(gate, monkeypatch, tmp_path):
+@pytest.fixture
+def checkout(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     Path("pyproject.toml").write_text('[project]\nversion = "0.6.1a1"\n')
     monkeypatch.setenv("GITHUB_EVENT_PATH", "event.json")
@@ -74,14 +133,32 @@ def test_release_requires_dev_tip_and_published_event(gate, monkeypatch, tmp_pat
     monkeypatch.setenv("GITHUB_REF", "refs/tags/" + TAG)
     monkeypatch.setenv("GITHUB_SHA", SHA)
     monkeypatch.setattr(sys, "argv", [str(SCRIPT)])
-    for event, action in [("push", ""), ("release", "created"), ("release", "published")]:
-        monkeypatch.setenv("GITHUB_EVENT_NAME", event)
-        Path("event.json").write_text(json.dumps({"action": action, "release": release()}))
-        with patch("subprocess.check_output", side_effect=[SHA, "b" * 40]), pytest.raises(SystemExit):
-            gate.main()
+
+
+@pytest.mark.parametrize(("event", "action"), [("push", "published"), ("release", "created")])
+def test_requires_published_release_event(gate, checkout, monkeypatch, event, action):
+    monkeypatch.setenv("GITHUB_EVENT_NAME", event)
+    Path("event.json").write_text(json.dumps({"action": action, "release": release()}))
+    with patch("subprocess.check_output", return_value=SHA), pytest.raises(SystemExit, match="published"):
+        gate.main()
+
+
+def test_release_requires_dev_tip(gate, checkout, monkeypatch):
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "release")
+    Path("event.json").write_text(json.dumps({"action": "published", "release": release()}))
+    with patch("subprocess.check_output", side_effect=[SHA, "b" * 40]), pytest.raises(SystemExit, match="dev tip"):
+        gate.main()
     with patch("subprocess.check_output", side_effect=[SHA, SHA]) as git:
         gate.main()
         assert git.call_args.args[0][-1] == "refs/heads/dev"
+
+
+def test_handbook_entrypoint(gate, checkout, monkeypatch):
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "--handbook"])
+    monkeypatch.setenv("READTHEDOCS_GIT_IDENTIFIER", "prerelease")
+    with patch("subprocess.check_output", return_value=SHA), patch.object(gate, "check_handbook") as handbook:
+        gate.main()
+        handbook.assert_called_once_with("prerelease", TAG[1:], SHA)
 
 
 @pytest.mark.parametrize("ref", ["dev", "latest", "v0.6.1", TAG, "feature/docs"])
@@ -111,14 +188,58 @@ def test_handbook_checks_published_tag_and_peeled_commit(gate, annotated):
             gate.check_handbook("prerelease", TAG[1:], "c" * 40)
 
 
+@pytest.mark.parametrize("status", [403, 429])
+def test_handbook_rate_limit_is_retried_then_reported(gate, status):
+    error = HTTPError("https://api.github.com", status, "limited", {}, None)
+    gate.urlopen = Mock(side_effect=error)
+    with patch("time.sleep") as sleep, pytest.raises(SystemExit, match="rate limit"):
+        gate.check_handbook("prerelease", TAG[1:], SHA)
+    assert 1 < gate.urlopen.call_count <= 4
+    assert sleep.call_count == gate.urlopen.call_count - 1
+
+
+def test_handbook_retry_still_checks_commit(gate):
+    limited = HTTPError("https://api.github.com", 429, "limited", {}, None)
+    gate.urlopen = Mock(side_effect=[limited, io.BytesIO(json.dumps(release()).encode())])
+    with patch("time.sleep"), patch("subprocess.check_output", return_value=f"{SHA}\trefs/tags/{TAG}"):
+        with pytest.raises(ValueError, match="commit"):
+            gate.check_handbook("prerelease", TAG[1:], "c" * 40)
+
+
+def test_handbook_does_not_retry_missing_release(gate):
+    gate.urlopen = Mock(side_effect=HTTPError("https://api.github.com", 404, "missing", {}, None))
+    with patch("time.sleep") as sleep, pytest.raises(HTTPError):
+        gate.check_handbook("prerelease", TAG[1:], SHA)
+    sleep.assert_not_called()
+
+
 def test_manual_recovery_excludes_prereleases_and_yanked_versions(gate):
     with pytest.raises(ValueError):
-        gate.check_recovery(TAG[1:])
-    for yanked in (True, False):
-        body = {"info": {"version": "0.6.0"}, "urls": [{"yanked": yanked}]}
-        gate.urlopen = lambda *a, **kw: io.BytesIO(json.dumps(body).encode())
-        if yanked:
-            with pytest.raises(ValueError):
-                gate.check_recovery("0.6.0")
-        else:
-            gate.check_recovery("0.6.0")
+        gate.check_recovery(TAG[1:], SHA)
+    body = {"info": {"version": "0.6.0"}, "urls": [{"yanked": True}]}
+    gate.urlopen = Mock(return_value=io.BytesIO(json.dumps(body).encode()))
+    with patch("subprocess.check_output", return_value=f"{SHA}\trefs/tags/v0.6.0"):
+        with pytest.raises(ValueError, match="non-yanked"):
+            gate.check_recovery("0.6.0", SHA)
+
+
+@pytest.mark.parametrize("version", ["v0.6.0", "0.6.0"])
+def test_dispatch_requires_stable_tag_commit(gate, checkout, monkeypatch, version):
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    monkeypatch.setenv("RELEASE_VERSION", version)
+    Path("pyproject.toml").write_text('[project]\nversion = "0.6.0"\n')
+    body = {"info": {"version": "0.6.0"}, "urls": [{"yanked": False}]}
+    gate.urlopen = Mock(side_effect=lambda *a, **kw: io.BytesIO(json.dumps(body).encode()))
+    refs = f"{'b' * 40}\trefs/tags/v0.6.0\n{SHA}\trefs/tags/v0.6.0^{{}}"
+    with patch("subprocess.check_output", side_effect=[SHA, refs]) as git:
+        gate.main()
+        assert "refs/tags/v0.6.0" in git.call_args.args[0]
+    with patch("subprocess.check_output", side_effect=["b" * 40, refs]), pytest.raises(ValueError, match="commit"):
+        gate.main()
+
+
+def test_dispatch_rejects_wrong_package_version(gate, checkout, monkeypatch):
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    monkeypatch.setenv("RELEASE_VERSION", "0.6.0")
+    with patch("subprocess.check_output", return_value=SHA), pytest.raises(SystemExit, match="version"):
+        gate.main()
