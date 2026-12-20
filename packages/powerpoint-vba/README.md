@@ -1,88 +1,29 @@
-# powerpoint-vba belongs to [vba-edit](https://github.com/markuskiller/vba-edit) CLI Tools
+# powerpoint-vba
 
-**Edit VBA code in VS Code, PyCharm, Wing IDE, or any editor you love.** Real-time sync with **MS POWERPOINT**. Git-friendly. No more VBA editor pain.
+Use [vba-edit](https://pypi.org/project/vba-edit/) to edit PowerPoint macros in your own editor and track VBA changes in Git.
 
-[![CI](https://github.com/markuskiller/vba-edit/actions/workflows/test.yaml/badge.svg)](https://github.com/markuskiller/vba-edit/actions/workflows/test.yaml)
-[![PyPI - Version](https://img.shields.io/pypi/v/vba-edit.svg)](https://pypi.org/project/vba-edit)
-[![PyPI - Python Version](https://img.shields.io/pypi/pyversions/vba-edit.svg)](https://pypi.org/project/vba-edit)
-[![Platform](https://img.shields.io/badge/platform-windows-blue.svg)](https://pypi.org/search/?q=vba-edit&o=&c=Operating+System+%3A%3A+Microsoft+%3A%3A+Windows)
-[![Downloads](https://img.shields.io/pypi/dm/vba-edit)](https://www.pypiplus.com/project/vba-edit/)
-[![License](https://img.shields.io/badge/License-BSD_3--Clause-blue.svg)](https://opensource.org/licenses/BSD-3-Clause)
+[PowerPoint quickstart](https://vba-edit.readthedocs.io/en/stable/quickstart.html?app=powerpoint) · [Handbook](https://vba-edit.readthedocs.io/) · [Deutsches Handbuch](https://vba-edit.readthedocs.io/de/stable/quickstart.html?app=powerpoint)
 
-This is a thin entry-point package for [vba-edit](https://pypi.org/project/vba-edit/). Installing `powerpoint-vba` gives you the `powerpoint-vba` command and automatically installs the `vba-edit` core package.
+## Try it on a copy
 
-[![powerpoint-vba downloads](https://img.shields.io/pypi/dm/powerpoint-vba?label=powerpoint-vba%20downloads)](https://www.pypiplus.com/project/powerpoint-vba/)
+You need desktop PowerPoint on Windows and Python 3.11 or later. Back up your presentation and work on a copy from a trusted source.
 
-## Quick Start
+In PowerPoint, go to **File → Options → Trust Center → Trust Center Settings → Macro Settings** and select **Trust access to the VBA project object model**. This also gives other programs access.
 
-### RECOMMENDED: Via [``uvx``](https://docs.astral.sh/uv/guides/tools/)
+For [UserForms or custom class attributes](https://vba-edit.readthedocs.io/en/stable/headers.html?app=powerpoint), add `--in-file-headers` to `edit` and `export` from the start. Keep each `.frx` file unchanged beside its `.frm`.
 
-```bash
-uvx powerpoint-vba edit -f myfile.pptm --vba-directory .\src\VBA
+With [uv](https://docs.astral.sh/uv/) installed, open PowerShell in the folder containing the copy. Run `uvx powerpoint-vba@latest check` and look for `enabled`. Use a fresh `src` folder and replace `Deck.pptm` with the name of your copy. Without `-f`, PowerPoint uses the active presentation or the running slide show.
+
+```powershell
+uvx powerpoint-vba edit -f Deck.pptm --vba-directory src
 ```
 
-> **Note:** The ``uvx`` command invokes a tool without installing it — same as: ``uv tool run powerpoint-vba``
+Prefer pip? Run `pip install -U powerpoint-vba`, then `powerpoint-vba check` and the command above without `uvx`.
 
-### 30-Second Demo
-```bash
-# Start editing (uses active PowerPoint presentation)
-uvx powerpoint-vba edit
+`edit` exports modules that have no file yet and watches `src` for changes.
 
-# That's it! Edit the .bas/.cls files in your editor. Save = Sync.
-```
+Open `src` in your editor and save a change to a `.bas` or `.cls` file. PowerPoint updates the module and saves the presentation. Press **Ctrl+C** in PowerShell to stop. The presentation stays open.
 
-## How It Works
-<pre>
-                        <--- vba-edit --->
+By default, changes flow only from files to PowerPoint. **Deleting a watched file can delete its module in PowerPoint.** Stop `edit` before switching Git branches.
 
-  MS POWERPOINT              COMMANDS              Your favourite
-                                v                       Editor
-
-+------------------+                            +------------------+
-|                  |                            |                  |
-|   VBA Project    |   <---   EDIT*   (once ->) |  (e.g. VS CODE)  | 
-|                  |                            |                  |     latest
-|  (Office VBA-    |          EXPORT      --->  |   .bas           |  <- AI coding-  
-|    Editor)       |                            |   .cls           |     assistants
-|                  |   <---   IMPORT            |   .frm           |   
-|                  |                            |  (.frx binary)   | 
-|                  |                            |                  |     optional
-|                  |                            |  [.toml]         |  <- support for 
-|                  |                            |                  |     references
-+------------------+                            +------------------+
-                                                         v
-                                                +------------------+
-                                                |                  |
- * watches & syncs                              |    (e.g. Git)    |
-   back to Office                               |  version control |
-   VBA-Editor live                              |                  |
-   on save [CTRL+S]                             |                  |
-                                                +------------------+
-</pre>
-
-
-## Install
-
-```bash
-pip install powerpoint-vba
-```
-
-> **Note:** Installing `powerpoint-vba` also installs the `vba-edit` core package, which provides entry points for all supported Office apps (`excel-vba`, `word-vba`, `powerpoint-vba`, `access-vba`).
-
-## Usage
-
-> All commands below work with both `powerpoint-vba <command>` (installed) and `uvx powerpoint-vba <command>` (no install required).
-
-| Command | What it does |
-|---------|-------------|
-| `powerpoint-vba edit` | Start live editing |
-| `powerpoint-vba export` | One-time export |
-| `powerpoint-vba import` | One-time import |
-| `powerpoint-vba export --open-folder --keep-open` | Export and open folder in explorer, keep document open for inspection |
-| `powerpoint-vba export --force-overwrite` | Export without confirmation prompts |
-| `powerpoint-vba references list` | List VBA library references |
-| `powerpoint-vba check` | Verify status of *Trust access* to the VBA project object model |
-
-> 💡 **Complete Option Matrix**: available **[here](https://langui.ch/current-projects/vba-edit/#OptionMatrix)**
-
-[English handbook](https://vba-edit.readthedocs.io/en/v0.6.0/) · [Deutsches Handbuch](https://vba-edit.readthedocs.io/de/v0.6.0/)
+If you changed code in PowerPoint, run [`export`](https://vba-edit.readthedocs.io/en/stable/export.html?app=powerpoint) to refresh your files. If you edited files while the session was stopped, run [`import`](https://vba-edit.readthedocs.io/en/stable/import.html?app=powerpoint) before restarting `edit`. Use the same filename and source folder. Omit header flags for `import`, which detects headers automatically.

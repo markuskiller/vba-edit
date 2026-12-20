@@ -5,9 +5,12 @@
 }
 .sy-head-brand::before {
   content: "";
-  width: 28px;
-  height: 28px;
+  width: 40px;
+  height: 40px;
   background: url("favicon.png") center / contain no-repeat;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sy-head-brand::before { background-image: url("vba-edit.gif"); }
 }
 .vba-actions {
   display: flex;

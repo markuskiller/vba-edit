@@ -114,7 +114,7 @@
 
     <section class="step" id="edit">
       <h2>Start an edit session <span class="time">30 s</span></h2>
-      <p>Open a terminal in the folder of your macro-enabled file and start <code>edit</code>. The sample here is a small budget <span data-app-noun>workbook</span> with five modules.</p>
+      <p>Back up your macro-enabled file. Open a terminal in a fresh folder containing a trusted copy and replace the sample filename below with yours. For <a href="guide.html#headers">UserForms or custom class attributes</a>, add <code data-fixed>--in-file-headers</code> to <code data-fixed>edit</code> and <code data-fixed>export</code> from the first run.</p>
       <pre class="cmd"><span class="p">PS&gt; </span>excel-vba edit -f Budget.xlsm --vba-directory src</pre>
       <div class="term" data-cast="edit" data-steps="0-2" data-running>
         <div class="term-bar"><span class="term-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="term-title">edit: start</span></div>
@@ -129,7 +129,7 @@
 
     <section class="step" id="save">
       <h2>Edit, save, look <span class="time">1 min</span></h2>
-      <p>Open the <code data-fixed>src</code> folder in your editor, change something in <code data-fixed>Reporting.bas</code> and save. The terminal reports the change, and the module in the VBA editor has it too. New files become new modules.</p>
+      <p>Open <code data-fixed>src</code> in your editor. Add a comment to a <code data-fixed>.bas</code> or <code data-fixed>.cls</code> file and save. Look for <code data-fixed>Successfully processed</code> in the terminal, then press <kbd>Alt</kbd>+<kbd>F11</kbd> in <span data-app-name>Excel</span> to see the change. The recording shows an edit to <code data-fixed>Reporting.bas</code> and the creation of a new module.</p>
       <div class="term" data-cast="edit" data-steps="2-6" data-running>
         <div class="term-bar"><span class="term-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="term-title">edit: two saves later</span></div>
         <pre class="term-body" tabindex="0">1 change detected

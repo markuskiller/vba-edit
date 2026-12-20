@@ -86,7 +86,7 @@ Du brauchst Windows und eine Desktopversion von Microsoft Office. Wähle, wie du
 ## Bearbeitung starten
 
 ~~~{raw} html
-<p>Öffne im Ordner deiner Datei mit Makros ein Terminal und starte <code>edit</code>. Unsere <span data-app-noun="">Excel-Datei</span> für die Budgetplanung enthält fünf Module.</p>
+<p>Erstelle eine Sicherungskopie deiner Datei mit Makros. Öffne ein Terminal in einem neuen Ordner, der nur deine vertrauenswürdige Arbeitskopie enthält. Ersetze im folgenden Befehl den Dateinamen durch deinen eigenen. Für <a href="headers.html">UserForms oder eigene Klassenattribute</a> ergänze <code data-fixed="">edit</code> und <code data-fixed="">export</code> von Anfang an mit <code data-fixed="">--in-file-headers</code>.</p>
 ~~~
 
 ~~~{raw} html
@@ -115,7 +115,7 @@ Du brauchst Windows und eine Desktopversion von Microsoft Office. Wähle, wie du
 ## Code ändern, speichern und prüfen
 
 ~~~{raw} html
-<p>Öffne den Ordner <code data-fixed="">src</code> in deinem Editor, ändere etwas in <code data-fixed="">Reporting.bas</code> und speichere die Datei. Im Terminal erscheint eine Meldung. Im VBA-Editor siehst du die Änderung bereits im Modul. Aus neuen Dateien entstehen neue Module.</p>
+<p>Öffne den Ordner <code data-fixed="">src</code> in deinem Editor. Füge in einer <code data-fixed="">.bas</code>- oder <code data-fixed="">.cls</code>-Datei einen Kommentar ein und speichere die Datei. Sobald im Terminal <code data-fixed="">Successfully processed</code> erscheint, drücke in <span data-app-name="">Excel</span> <kbd>Alt</kbd>+<kbd>F11</kbd>, um die Änderung zu sehen. Die Aufzeichnung zeigt eine Änderung an <code data-fixed="">Reporting.bas</code> und das Anlegen eines neuen Moduls.</p>
 ~~~
 
 ~~~{raw} html

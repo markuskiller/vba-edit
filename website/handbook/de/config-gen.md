@@ -12,7 +12,7 @@
 
 ~~~{raw} html
 <figure>
-<div class="shot"><button aria-label="Screenshot vergrössern" type="button"><img alt="Config Generator für Excel mit Dateioptionen, Auswahl des Header-Modus und TOML-Vorschau" height="1148" loading="lazy" src="_static/img/config-gen.png" width="1200"/></button></div>
+<div class="shot"><button aria-label="Screenshot vergrössern" type="button"><img alt="Config Generator für Excel mit Dateipfaden, Header-Modus, Zeichenkodierung, Verhaltensoptionen und Modulfiltern über der TOML-Vorschau" height="1308" loading="lazy" src="_static/img/config-gen.png" width="1200"/></button></div>
 <figcaption><b>Screenshot.</b> Der mit <code data-fixed="">excel-vba config-gen</code> gestartete Config Generator zeigt eine geladene Beispielkonfiguration. Im unteren Bereich siehst du, welchen TOML-Text der Generator speichert.</figcaption>
 </figure>
 ~~~

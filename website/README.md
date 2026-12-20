@@ -1,5 +1,7 @@
 # vba-edit documentation
 
+Read the [published handbook](https://vba-edit.readthedocs.io/) in English or [German](https://vba-edit.readthedocs.io/de/stable/).
+
 The handbook uses Sphinx, MyST and Shibuya. Read the Docs Community builds one edition per Git
 ref using the repository's [configuration](../.readthedocs.yaml). See the
 [handbook build and hosting guide](handbook/README.md) for the local preview, CI and project setup.
@@ -64,6 +66,9 @@ python capture_screenshots.py C:\Temp\shots-run-1
   narration added by the recorder.
 - A page shows a recording with `<div class="term" data-cast="NAME">`. `data-steps="2-6"` shows a slice,
   and `data-running` marks a slice that ends while the command is still running.
+- The [project README](../README.md) uses a short excerpt of the Excel `edit` recording.
+  If the command or output changes, update both `public/assets/img/excel-edit.gif` and its
+  reduced-motion still, `public/assets/img/excel-edit.png`. The recorder does not regenerate these files.
 - The screenshots capture one window each (the Config Generator, the VBA editor), not the screen. The menu
   language in the VBA editor screenshot is that of the Office installation used; the captions say so.
 

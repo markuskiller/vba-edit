@@ -297,15 +297,15 @@ PS C:\Projects\budget&gt; Get-Content src\Reporting.bas</pre>
         </div>
         <h3>What happens, step by step</h3>
         <ol>
-          <li><strong>Start.</strong> Modules that have no file yet are exported. Files that already exist are left as they are, and they are not pushed into Office at this point either. If your files are newer than the document, run <code data-fixed>import</code> once before you start.</li>
+          <li><strong>Start.</strong> With the same header settings, vba-edit exports missing files and leaves existing files alone. Confirming a <a href="#safety">header mode change</a> can replace existing files. If your files are newer than the document, run <a href="#import"><code data-fixed>import</code></a> once before you start.</li>
           <li><strong>Watch.</strong> The folder is watched for <code data-fixed>.bas</code>, <code data-fixed>.cls</code> and <code data-fixed>.frm</code> files (including subfolders with <a href="#folders"><code data-fixed>--rubberduck-folders</code></a>).</li>
-          <li><strong>Save.</strong> When you save a file, its module is updated in the document and the document is saved. A new file becomes a new module.</li>
+          <li><strong>Save.</strong> Saving a file updates its module. A new file becomes a new module. Excel, Word and PowerPoint save the whole document, including other pending changes. Access saves individual modules.</li>
           <li><strong>Stop.</strong> <kbd>Ctrl</kbd>+<kbd>C</kbd> ends the session. The document stays open.</li>
         </ol>
         <div class="callout warn">
           <p class="callout-title">Three things to know</p>
           <ul>
-            <li><strong>Deleting a file deletes the module</strong> in the VBA project. Document modules such as <code data-fixed>ThisWorkbook</code> cannot be deleted and stay.</li>
+            <li><strong>Deleting a file deletes the module</strong> in the VBA project. Document modules such as <code data-fixed>ThisWorkbook</code> cannot be deleted and stay. Stop the session before switching Git branches.</li>
             <li><strong>Changes typed into the VBA editor are not copied back</strong> to your files. Run <code data-fixed>export</code> to fetch them, or use <a href="#bidirectional"><code data-fixed>--bidirectional</code></a>.</li>
             <li><strong>Closing the document ends the session.</strong> Edits you save afterwards are not lost, because they are in your files, but nothing applies them by itself: a new edit session leaves existing files alone (step 1). Run <code data-fixed>import</code> once, then start <code data-fixed>edit</code> again.</li>
           </ul>
@@ -358,7 +358,7 @@ PS C:\Projects\budget&gt; Get-Content src\Reporting.bas</pre>
         <p><strong>If an update fails, the module is put back as it was.</strong> After a failed code replacement that is the previous code. A class module or UserForm that has to be replaced as a whole is copied first, a form together with its layout, and the copy is imported again when the new version cannot be. The file is then reported as failed, and the document still holds the original.</p>
         <p class="muted">Up to 0.6.0a4 only code replacements are undone. There, a class module or UserForm whose re-import fails is missing from the document afterwards, and stays missing until an import of its file succeeds; your files still have it. Also up to 0.6.0a4, a class that is new to the document and has a separate <code data-fixed>.header</code> file is created with default attributes, so <code data-fixed>VB_PredeclaredId</code> and the like only arrive with a second import. Both are fixed <a href="#after-a4">after 0.6.0a4</a>.</p>
         <h3>Result and exit code <span class="badge new">0.6</span></h3>
-        <p>The run ends with a summary such as <code data-fixed>Imported 4 of 5 VBA files; 1 failed: Broken.bas</code>, and the exit code is non-zero when a file could not be imported. Scripts and coding agents can rely on that. The document is saved and left open.</p>
+        <p>The run ends with a summary such as <code data-fixed>Imported 4 of 5 VBA files; 1 failed: Broken.bas</code>. If any file fails, the command returns a non-zero exit code. It still saves the successful updates and leaves the document open.</p>
         <p>To import only some files, add a <a href="#filter">module filter</a>:</p>
         <pre class="cmd"><span class="p">PS&gt; </span>excel-vba import -f Budget.xlsm --vba-directory src --include "Rep*" Helpers.bas</pre>
       </section>
@@ -380,7 +380,7 @@ PS C:\Projects\budget&gt; Get-Content src\Reporting.bas</pre>
         <p>Opens the Config Generator, a small window for building a <a href="#config">config file</a> without writing TOML by hand. It is part of the normal install.</p>
         <pre class="cmd"><span class="p">PS&gt; </span>excel-vba config-gen</pre>
         <figure>
-          <div class="shot"><button type="button" aria-label="Enlarge screenshot"><img src="assets/img/config-gen.png" width="1200" height="1148" loading="lazy" alt="The Config Generator window for Excel with file options, header mode choices and a TOML preview"></button></div>
+          <div class="shot"><button type="button" aria-label="Enlarge screenshot"><img src="assets/img/config-gen.png" width="1200" height="1308" loading="lazy" alt="Excel Config Generator showing file paths, headers, encoding, behavior options and module filters above the TOML preview"></button></div>
           <figcaption><b>Screenshot.</b> The Config Generator started with <code data-fixed>excel-vba config-gen</code>, with a sample configuration loaded. The lower pane shows the TOML that will be saved.</figcaption>
         </figure>
         <ul>

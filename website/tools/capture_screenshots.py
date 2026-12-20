@@ -68,13 +68,14 @@ def config_gen(work: Path) -> None:
     )
     window = ConfigGenApp("excel")
     try:
+        window._sash_y = 1245  # Fit the General tab through the module filters above a compact TOML preview.
         original = filedialog.askopenfilename
         filedialog.askopenfilename = lambda **_kwargs: str(sample)
         try:
             window._load_config()
         finally:
             filedialog.askopenfilename = original
-        window.geometry("1700x1580")  # a little taller than the default so the button row is not cut off
+        window.geometry("1700x1810")
         for _ in range(20):
             window.update_idletasks()
             window.update()

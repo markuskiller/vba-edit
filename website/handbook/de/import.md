@@ -50,7 +50,7 @@
 ~~~
 
 ~~~{raw} html
-<p>Zum Schluss erscheint eine Zusammenfassung wie <code data-fixed="">Imported 4 of 5 VBA files; 1 failed: Broken.bas</code>. Wenn sich mindestens eine Datei nicht importieren liess, ist der Exitcode ungleich 0. Skripte und Programmieragenten können sich darauf verlassen. vba-edit speichert das Dokument und lässt es geöffnet.</p>
+<p>Zum Schluss erscheint eine Zusammenfassung wie <code data-fixed="">Imported 4 of 5 VBA files; 1 failed: Broken.bas</code>. Wenn sich mindestens eine Datei nicht importieren liess, ist der Exitcode ungleich 0. vba-edit speichert die erfolgreichen Änderungen trotzdem und lässt das Dokument geöffnet.</p>
 ~~~
 
 ~~~{raw} html

@@ -25,9 +25,9 @@ Diesen Befehl wirst du am häufigsten verwenden. Er exportiert den Code, läuft 
 
 ~~~{raw} html
 <ol>
-<li><strong>Starten.</strong> vba-edit exportiert alle Module, für die noch keine Datei existiert. Bereits vorhandene Dateien bleiben unverändert. Ihr Inhalt wird beim Start auch nicht in Office übernommen. Sind deine Dateien neuer als das Dokument, führe vor dem Start einmal <code data-fixed="">import</code> aus.</li>
+<li><strong>Starten.</strong> Bei unveränderten Header-Einstellungen exportiert vba-edit nur Module, für die noch keine Datei existiert. Bestätigst du einen <a href="safety.html">Wechsel des Header-Modus</a>, kann vba-edit vorhandene Dateien überschreiben. Sind deine Dateien neuer als das Dokument, führe vor dem Start einmal <a href="import.html"><code data-fixed="">import</code></a> aus.</li>
 <li><strong>Überwachen.</strong> vba-edit überwacht den Ordner auf Änderungen an Dateien mit den Endungen <code data-fixed="">.bas</code>, <code data-fixed="">.cls</code> und <code data-fixed="">.frm</code>. Mit <a href="folders.html"><code data-fixed="">--rubberduck-folders</code></a> schliesst es auch die Unterordner ein.</li>
-<li><strong>Speichern.</strong> Sobald du eine Datei speicherst, aktualisiert vba-edit das zugehörige Modul im Dokument und speichert das Dokument. Aus einer neuen Datei wird ein neues Modul.</li>
+<li><strong>Speichern.</strong> Sobald du eine Datei speicherst, aktualisiert vba-edit das zugehörige Modul. Aus einer neuen Datei wird ein neues Modul. Excel, Word und PowerPoint speichern das ganze Dokument samt allen anderen offenen Änderungen. Access speichert die Module einzeln.</li>
 <li><strong>Beenden.</strong> Mit <kbd>Ctrl</kbd>+<kbd>C</kbd> beendest du die Sitzung. Das Dokument bleibt geöffnet.</li>
 </ol>
 ~~~
@@ -36,7 +36,7 @@ Diesen Befehl wirst du am häufigsten verwenden. Er exportiert den Code, läuft 
 <div class="callout warn">
 <p class="callout-title">Drei wichtige Hinweise</p>
 <ul>
-<li><strong>Wenn du eine Datei löschst, löschst du auch das zugehörige Modul</strong> im VBA-Projekt. Dokumentmodule wie <code data-fixed="">ThisWorkbook</code> lassen sich nicht löschen und bleiben erhalten.</li>
+<li><strong>Wenn du eine Datei löschst, löschst du auch das zugehörige Modul</strong> im VBA-Projekt. Dokumentmodule wie <code data-fixed="">ThisWorkbook</code> lassen sich nicht löschen und bleiben erhalten. Beende die Sitzung, bevor du in Git den Branch wechselst.</li>
 <li><strong>Änderungen im VBA-Editor gelangen nicht automatisch zurück</strong> in deine Dateien. Übernimm sie mit <code data-fixed="">export</code> oder verwende <a href="bidirectional.html"><code data-fixed="">--bidirectional</code></a>.</li>
 <li><strong>Wenn du das Dokument schliesst, endet die Sitzung.</strong> Änderungen, die du danach speicherst, bleiben in deinen Dateien erhalten. Beim Start einer neuen Sitzung übernimmt vba-edit sie aber nicht automatisch ins Dokument (Schritt 1). Führe zuerst einmal <code data-fixed="">import</code> aus und starte dann <code data-fixed="">edit</code> erneut.</li>
 </ul>

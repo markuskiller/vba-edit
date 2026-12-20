@@ -1,89 +1,27 @@
-# access-vba belongs to [vba-edit](https://github.com/markuskiller/vba-edit) CLI Tools
+# access-vba
 
-**Edit VBA code in VS Code, PyCharm, Wing IDE, or any editor you love.** Real-time sync with **MS ACCESS**. Git-friendly. No more VBA editor pain.
+Use [vba-edit](https://pypi.org/project/vba-edit/) to edit Access VBA modules in your own editor and track changes in Git.
 
-[![CI](https://github.com/markuskiller/vba-edit/actions/workflows/test.yaml/badge.svg)](https://github.com/markuskiller/vba-edit/actions/workflows/test.yaml)
-[![PyPI - Version](https://img.shields.io/pypi/v/vba-edit.svg)](https://pypi.org/project/vba-edit)
-[![PyPI - Python Version](https://img.shields.io/pypi/pyversions/vba-edit.svg)](https://pypi.org/project/vba-edit)
-[![Platform](https://img.shields.io/badge/platform-windows-blue.svg)](https://pypi.org/search/?q=vba-edit&o=&c=Operating+System+%3A%3A+Microsoft+%3A%3A+Windows)
-[![Downloads](https://img.shields.io/pypi/dm/vba-edit)](https://www.pypiplus.com/project/vba-edit/)
-[![License](https://img.shields.io/badge/License-BSD_3--Clause-blue.svg)](https://opensource.org/licenses/BSD-3-Clause)
+[Access quickstart](https://vba-edit.readthedocs.io/en/stable/quickstart.html?app=access) · [Handbook](https://vba-edit.readthedocs.io/) · [Deutsches Handbuch](https://vba-edit.readthedocs.io/de/stable/quickstart.html?app=access)
 
-This is a thin entry-point package for [vba-edit](https://pypi.org/project/vba-edit/). Installing `access-vba` gives you the `access-vba` command and automatically installs the `vba-edit` core package.
+## Try it on a copy
 
-[![access-vba downloads](https://img.shields.io/pypi/dm/access-vba?label=access-vba%20downloads)](https://www.pypiplus.com/project/access-vba/)
+You need desktop Access on Windows and Python 3.11 or later. Back up your database and work on a copy from a trusted source.
 
-## Quick Start
+Open the copy in a [trusted location](https://vba-edit.readthedocs.io/en/stable/trust.html?app=access). Access checks trust at the database level.
 
-### RECOMMENDED: Via [``uvx``](https://docs.astral.sh/uv/guides/tools/)
+With [uv](https://docs.astral.sh/uv/) installed, open PowerShell in the folder containing the copy. Run `uvx access-vba@latest check` and look for `enabled`. Use a fresh `src` folder and replace `Orders.accdb` with the name of your copy.
 
-```bash
-uvx access-vba edit -f myfile.accdb --vba-directory .\src\VBA
+```powershell
+uvx access-vba edit -f Orders.accdb --vba-directory src
 ```
 
-> **Note:** The ``uvx`` command invokes a tool without installing it — same as: ``uv tool run access-vba``
+Prefer pip? Run `pip install -U access-vba`, then `access-vba check` and the command above without `uvx`.
 
-### 30-Second Demo
-```bash
-# Start editing (uses active Access database)
-uvx access-vba edit
+`edit` exports modules that have no file yet and watches `src` for changes. Existing forms and reports with **Has Module** enabled export their code as `.cls` files. Their layouts stay in Access.
 
-# That's it! Edit the .bas/.cls files in your editor. Save = Sync.
-```
+Open `src` in your editor and save a change to a `.bas` or `.cls` file. Access updates the module. Press **Ctrl+C** in PowerShell to stop. The database stays open.
 
-## How It Works
-<pre>
-                        <--- vba-edit --->
+By default, changes flow only from files to Access. **Deleting a watched file can delete its module in Access.** Stop `edit` before switching Git branches.
 
-    MS ACCESS                COMMANDS              Your favourite
-                                v                       Editor
-
-+------------------+                            +------------------+
-|                  |                            |                  |
-|   VBA Project    |   <---   EDIT*   (once ->) |  (e.g. VS CODE)  | 
-|                  |                            |                  |     latest
-|  (Office VBA-    |          EXPORT      --->  |   .bas           |  <- AI coding-  
-|    Editor)       |                            |   .cls           |     assistants
-|                  |   <---   IMPORT            |                  |   
-|                  |                            |                  |     optional
-|                  |                            |  [.toml]         |  <- support for 
-|                  |                            |                  |     references
-+------------------+                            +------------------+
-                                                         v
-                                                +------------------+
-                                                |                  |
- * watches & syncs                              |    (e.g. Git)    |
-   back to Office                               |  version control |
-   VBA-Editor live                              |                  |
-   on save [CTRL+S]                             |                  |
-                                                +------------------+
-</pre>
-
-
-## Install
-
-```bash
-pip install access-vba
-```
-
-> **Note:** Installing `access-vba` also installs the `vba-edit` core package, which provides entry points for all supported Office apps (`excel-vba`, `word-vba`, `powerpoint-vba`, `access-vba`).
-
-## Usage
-
-> All commands below work with both `access-vba <command>` (installed) and `uvx access-vba <command>` (no install required).
-
-| Command | What it does |
-|---------|-------------|
-| `access-vba edit` | Start live editing |
-| `access-vba export` | One-time export |
-| `access-vba import` | One-time import |
-| `access-vba export --open-folder --keep-open` | Export and open folder in explorer, keep document open for inspection |
-| `access-vba export --force-overwrite` | Export without confirmation prompts |
-| `access-vba references list` | List VBA library references |
-| `access-vba check` | Verify status of *Trust access* to the VBA project object model |
-
-> 💡 **Complete Option Matrix**: available **[here](https://langui.ch/current-projects/vba-edit/#OptionMatrix)**
-
-> **Note:** Access supports standard and class modules. In 0.6.0, `import` and `edit` also update the VBA code behind existing Access forms and reports that have a module. Form and report layouts and VBA UserForms are unsupported. Experimental two-way editing in Access covers standard modules only.
-
-[English handbook](https://vba-edit.readthedocs.io/en/v0.6.0/) · [Deutsches Handbuch](https://vba-edit.readthedocs.io/de/v0.6.0/)
+If you changed code in Access, run [`export`](https://vba-edit.readthedocs.io/en/stable/export.html?app=access) to refresh your files. If you edited files while the session was stopped, run [`import`](https://vba-edit.readthedocs.io/en/stable/import.html?app=access) before restarting `edit`. Use the same filename and source folder.

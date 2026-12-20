@@ -1,88 +1,29 @@
-# word-vba belongs to [vba-edit](https://github.com/markuskiller/vba-edit) CLI Tools
+# word-vba
 
-**Edit VBA code in VS Code, PyCharm, Wing IDE, or any editor you love.** Real-time sync with **MS WORD**. Git-friendly. No more VBA editor pain.
+Use [vba-edit](https://pypi.org/project/vba-edit/) to edit Word macros in your own editor and track VBA changes in Git.
 
-[![CI](https://github.com/markuskiller/vba-edit/actions/workflows/test.yaml/badge.svg)](https://github.com/markuskiller/vba-edit/actions/workflows/test.yaml)
-[![PyPI - Version](https://img.shields.io/pypi/v/vba-edit.svg)](https://pypi.org/project/vba-edit)
-[![PyPI - Python Version](https://img.shields.io/pypi/pyversions/vba-edit.svg)](https://pypi.org/project/vba-edit)
-[![Platform](https://img.shields.io/badge/platform-windows-blue.svg)](https://pypi.org/search/?q=vba-edit&o=&c=Operating+System+%3A%3A+Microsoft+%3A%3A+Windows)
-[![Downloads](https://img.shields.io/pypi/dm/vba-edit)](https://www.pypiplus.com/project/vba-edit/)
-[![License](https://img.shields.io/badge/License-BSD_3--Clause-blue.svg)](https://opensource.org/licenses/BSD-3-Clause)
+[Word quickstart](https://vba-edit.readthedocs.io/en/stable/quickstart.html?app=word) · [Handbook](https://vba-edit.readthedocs.io/) · [Deutsches Handbuch](https://vba-edit.readthedocs.io/de/stable/quickstart.html?app=word)
 
-This is a thin entry-point package for [vba-edit](https://pypi.org/project/vba-edit/). Installing `word-vba` gives you the `word-vba` command and automatically installs the `vba-edit` core package.
+## Try it on a copy
 
-[![word-vba downloads](https://img.shields.io/pypi/dm/word-vba?label=word-vba%20downloads)](https://www.pypiplus.com/project/word-vba/)
+You need desktop Word on Windows and Python 3.11 or later. Back up your document and work on a copy from a trusted source.
 
-## Quick Start
+In Word, go to **File → Options → Trust Center → Trust Center Settings → Macro Settings** and select **Trust access to the VBA project object model**. This also gives other programs access.
 
-### RECOMMENDED: Via [``uvx``](https://docs.astral.sh/uv/guides/tools/)
+For [UserForms or custom class attributes](https://vba-edit.readthedocs.io/en/stable/headers.html?app=word), add `--in-file-headers` to `edit` and `export` from the start. Keep each `.frx` file unchanged beside its `.frm`.
 
-```bash
-uvx word-vba edit -f myfile.docm --vba-directory .\src\VBA
+With [uv](https://docs.astral.sh/uv/) installed, open PowerShell in the folder containing the copy. Run `uvx word-vba@latest check` and look for `enabled`. Use a fresh `src` folder and replace `Letter.docm` with the name of your copy.
+
+```powershell
+uvx word-vba edit -f Letter.docm --vba-directory src
 ```
 
-> **Note:** The ``uvx`` command invokes a tool without installing it — same as: ``uv tool run word-vba``
+Prefer pip? Run `pip install -U word-vba`, then `word-vba check` and the command above without `uvx`.
 
-### 30-Second Demo
-```bash
-# Start editing (uses active Word document)
-uvx word-vba edit
+`edit` exports modules that have no file yet and watches `src` for changes. Look for document event handlers in `ThisDocument.cls`.
 
-# That's it! Edit the .bas/.cls files in your editor. Save = Sync.
-```
+Open `src` in your editor and save a change to a `.bas` or `.cls` file. Word updates the module and saves the document. Press **Ctrl+C** in PowerShell to stop. The document stays open.
 
-## How It Works
-<pre>
-                        <--- vba-edit --->
+By default, changes flow only from files to Word. **Deleting a watched file can delete its module in Word.** Stop `edit` before switching Git branches.
 
-    MS WORD                  COMMANDS              Your favourite
-                                v                       Editor
-
-+------------------+                            +------------------+
-|                  |                            |                  |
-|   VBA Project    |   <---   EDIT*   (once ->) |  (e.g. VS CODE)  | 
-|                  |                            |                  |     latest
-|  (Office VBA-    |          EXPORT      --->  |   .bas           |  <- AI coding-  
-|    Editor)       |                            |   .cls           |     assistants
-|                  |   <---   IMPORT            |   .frm           |   
-|                  |                            |  (.frx binary)   | 
-|                  |                            |                  |     optional
-|                  |                            |  [.toml]         |  <- support for 
-|                  |                            |                  |     references
-+------------------+                            +------------------+
-                                                         v
-                                                +------------------+
-                                                |                  |
- * watches & syncs                              |    (e.g. Git)    |
-   back to Office                               |  version control |
-   VBA-Editor live                              |                  |
-   on save [CTRL+S]                             |                  |
-                                                +------------------+
-</pre>
-
-
-## Install
-
-```bash
-pip install word-vba
-```
-
-> **Note:** Installing `word-vba` also installs the `vba-edit` core package, which provides entry points for all supported Office apps (`excel-vba`, `word-vba`, `powerpoint-vba`, `access-vba`).
-
-## Usage
-
-> All commands below work with both `word-vba <command>` (installed) and `uvx word-vba <command>` (no install required).
-
-| Command | What it does |
-|---------|-------------|
-| `word-vba edit` | Start live editing |
-| `word-vba export` | One-time export |
-| `word-vba import` | One-time import |
-| `word-vba export --open-folder --keep-open` | Export and open folder in explorer, keep document open for inspection |
-| `word-vba export --force-overwrite` | Export without confirmation prompts |
-| `word-vba references list` | List VBA library references |
-| `word-vba check` | Verify status of *Trust access* to the VBA project object model |
-
-> 💡 **Complete Option Matrix**: available **[here](https://langui.ch/current-projects/vba-edit/#OptionMatrix)**
-
-[English handbook](https://vba-edit.readthedocs.io/en/v0.6.0/) · [Deutsches Handbuch](https://vba-edit.readthedocs.io/de/v0.6.0/)
+If you changed code in Word, run [`export`](https://vba-edit.readthedocs.io/en/stable/export.html?app=word) to refresh your files. If you edited files while the session was stopped, run [`import`](https://vba-edit.readthedocs.io/en/stable/import.html?app=word) before restarting `edit`. Use the same filename and source folder. Omit header flags for `import`, which detects headers automatically.
