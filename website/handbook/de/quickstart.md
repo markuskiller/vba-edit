@@ -157,6 +157,7 @@ Successfully processed: Reporting.bas</pre>
 
 ~~~{raw} html
 <p>Drücke im Terminal <kbd>Ctrl</kbd>+<kbd>C</kbd>, um die Sitzung zu beenden. Die Datei bleibt in <span data-app-name="">Excel</span> geöffnet. Deine Änderungen sind bereits gespeichert.</p>
+<p>Verwende für OneDrive und SharePoint den lokalen Pfad. Klicke im Explorer mit der rechten Maustaste auf den VBA-Ordner und wähle <strong>Immer auf diesem Gerät behalten</strong>. Kann der nächste Befehl den lokalen Pfad nicht bestätigen, speichere und schliesse das Dokument. Wiederhole dann den Befehl mit <code data-fixed="">--file</code> und dem lokalen Pfad.</p>
 ~~~
 
 ~~~{raw} html

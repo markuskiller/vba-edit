@@ -29,7 +29,9 @@ def invoke(cli, *argv):
         cli.main()
 
 
-@pytest.mark.parametrize("encoding", ["uft-8", "base64_codec"])
+@pytest.mark.parametrize(
+    "encoding", ["uft-8", "base64_codec", "idna", "punycode", "unicode_escape", "raw_unicode_escape"]
+)
 @pytest.mark.parametrize("source", ["cli", "config"])
 def test_invalid_encoding_stops_before_io(cli, encoding, source):
     args = ["--encoding", encoding]
@@ -64,7 +66,10 @@ def test_active_document_resolved_before_log_and_directory_creation(cli):
     assert cli._handler_factory.return_value.call_args.kwargs["doc_path"] == str(active)
 
 
-@pytest.mark.parametrize("argv", [["export"], ["edit", "--logfile", "{file.name}.log"], ["references", "list"]])
+@pytest.mark.parametrize(
+    "argv",
+    [["export"], ["edit", "--logfile", "{file.name}.log"], ["references", "list", "--logfile", "{file.path}/log.txt"]],
+)
 def test_active_cloud_url_never_becomes_a_local_path(cli, argv, capsys, caplog):
     with patch("win32com.client.GetObject") as active, pytest.raises(SystemExit) as stop:
         active.return_value.ActiveWorkbook.FullName = "https://example.com/shared/Book.xlsm"
@@ -75,13 +80,54 @@ def test_active_cloud_url_never_becomes_a_local_path(cli, argv, capsys, caplog):
     cli._handler_factory.assert_not_called()
 
 
-def test_config_path_requires_config_even_if_empty(cli):
+@pytest.mark.parametrize(
+    "app,active", [("excel", "ActiveWorkbook"), ("word", "ActiveDocument"), ("powerpoint", "ActivePresentation")]
+)
+@pytest.mark.parametrize("command", ["list", "validate", "add", "remove", "export", "import"])
+def test_cloud_references_use_active_object_without_local_path(cli, app, active, command):
+    args = {"add": ["Lib.xlam"], "remove": ["Lib"], "export": ["-r", "my.toml"], "import": ["-r", "my.toml"]}
+    Path("my.toml").touch()
+    instance = OfficeVBACLI(app)
+    doc = Mock(FullName="https://example.org/Documents/Book.xlsm")
+    with patch("win32com.client.GetObject") as lookup, patch("vba_edit.office_cli.ReferenceManager") as manager:
+        setattr(lookup.return_value, active, doc)
+        manager.return_value.list_references.return_value = []
+        manager.return_value.import_from_toml.return_value = {"added": 0, "failed": 0}
+        if command == "list":
+            with pytest.raises(SystemExit) as stop:
+                invoke(instance, "references", command)
+            assert stop.value.code == 0
+        else:
+            invoke(instance, "references", command, *args.get(command, []))
+        manager.assert_called_once_with(doc, vb_project=None)
+        doc.Close.assert_not_called()
+        lookup.return_value.Quit.assert_not_called()
+        if command == "export":
+            assert manager.return_value.export_to_toml.call_args.args[0] == "my.toml"
+        if command == "import":
+            manager.return_value.import_from_toml.assert_called_once_with("my.toml")
+
+
+@pytest.mark.parametrize("command", ["export", "import"])
+def test_active_cloud_default_refs_request_explicit_path(cli, command, caplog):
+    with patch("win32com.client.GetObject") as lookup, pytest.raises(SystemExit) as stop:
+        lookup.return_value.ActiveWorkbook.FullName = "https://example.org/Documents/Book.xlsm"
+        invoke(cli, "references", command)
+    assert stop.value.code == 1 and "--refs-file" in caplog.text
+    assert not Path("https").exists()
+
+
+def test_config_path_requires_valid_config(cli):
     with pytest.raises(SystemExit) as stop:
         invoke(cli, "export", "-f", "Book.xlsm", "--vba-directory", "{config.path}/vba")
     assert stop.value.code == 1
     assert not Path("{config.path}").exists()
-    Path("empty.toml").touch()
-    invoke(cli, "export", "-f", "Book.xlsm", "--vba-directory", "{config.path}/vba", "--conf", "empty.toml")
+    Path("empty.toml").write_text("")
+    with pytest.raises(SystemExit) as stop:
+        invoke(cli, "export", "-f", "Book.xlsm", "--vba-directory", "{config.path}/vba", "--conf", "empty.toml")
+    assert stop.value.code == 1 and not Path("vba").exists()
+    Path("options.toml").write_text("[general]\nverbose = true")
+    invoke(cli, "export", "-f", "Book.xlsm", "--vba-directory", "{config.path}/vba", "--conf", "options.toml")
     assert Path("vba").is_dir()
 
 
@@ -107,7 +153,7 @@ def test_reference_options_before_subcommand_survive(cli):
 
 
 @pytest.mark.parametrize("app", OFFICE_CLI_CONFIGS)
-def test_references_help(app, capsys):
+def test_references_help(app, capsys, isolated_logging):
     with pytest.raises(SystemExit) as stop:
         invoke(OfficeVBACLI(app), "references")
     assert stop.value.code == 0
@@ -189,6 +235,14 @@ def test_utf8_bom_config(cli):
         '[general]\nfilename = "Book.xlsm"',
         '[references]\nrefs_files = "wrong.toml"',
         "[unknown]",
+        "",
+        "# only comments",
+        "[general]",
+        "[general]\n[references]",
+        *[
+            f"[{table}]\nfile = 'Book.xlsm'"
+            for table in ("excel", "office", "access", "powerpoint", "word", "advanced")
+        ],
         '[general]\ncommand = "import"',
     ],
 )
@@ -200,10 +254,8 @@ def test_unknown_config_option_stops_before_access(cli, body):
     run.assert_not_called()
 
 
-def test_config_allows_reserved_tables_and_other_commands(cli):
-    Path("vba.toml").write_text(
-        '[general]\nfile="Book.xlsm"\nbidirectional=true\n[office]\n[advanced]\n[excel]\n[word]\n[access]\n[powerpoint]'
-    )
+def test_config_allows_options_for_other_commands(cli):
+    Path("vba.toml").write_text('[general]\nfile="Book.xlsm"\nbidirectional=true')
     invoke(cli, "export", "--conf", "vba.toml")
     cli._handler_factory.assert_called_once()
 
@@ -249,3 +301,26 @@ def test_interrupt(cli, command):
 @pytest.mark.parametrize("app,config", OFFICE_CLI_CONFIGS.items())
 def test_help_examples_are_macro_capable(app, config):
     assert ALL_VBA_EXTENSIONS[Path(config["example_filename"]).suffix] == app
+
+
+def test_reference_file_before_subcommand(cli):
+    with patch.object(cli, "_handle_references_command") as dispatch:
+        invoke(cli, "references", "-f", "Book.xlsm", "list")
+    assert dispatch.call_args.args[0].file == "Book.xlsm"
+
+
+def test_refs_path_expansion(cli):
+    with patch.object(cli, "_handle_references_command") as dispatch:
+        invoke(cli, "references", "export", "-f", "Book.xlsm", "-r", "{file.name}_refs.toml")
+    assert dispatch.call_args.args[0].refs_file == "Book_refs.toml"
+
+
+@pytest.mark.parametrize(
+    "name", ["foo.", "bad ", "dir/bad?", "a|b", "a<b", "a>b", "a*b", "x:alt", 'a"b', "aux.txt", "NUL/valid"]
+)
+def test_reserved_windows_names_on_older_python(name, monkeypatch):
+    from vba_edit import source_io
+
+    monkeypatch.delattr(source_io.ntpath, "isreserved", raising=False)
+    assert source_io.is_reserved_path(name)
+    assert not source_io.is_reserved_path("Data 2026/Helpers")

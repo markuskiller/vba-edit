@@ -31,8 +31,9 @@ As an exception, the developer may ask for a translation of terms and sentences 
 
 ## Development and testing
 
-Install the development dependencies on Windows and activate the environment so CLI
-subprocesses use this checkout. Use the same test selection as CI, including for individual files.
+Install the development dependencies on Windows and activate the environment. CLI tests
+run modules from this checkout using the current interpreter and PYTHONPATH. Use the
+same test selection as CI, including for individual files.
 
 ```powershell
 uv venv .venv
@@ -48,9 +49,22 @@ Never pipe pytest output. The maintainer wants to see progress as the tests run.
 Mock Office COM in unit tests. Mark live Office tests with `pytest.mark.integration`
 and interactive display tests with `pytest.mark.gui`. Both groups are deselected by default.
 Use a dedicated test environment for live Office tests. They can open applications and
-modify documents. Never automate Outlook on this machine.
+modify documents. Never automate Outlook or start a browser from a script on this machine.
+Get the maintainer's explicit approval for each live run. Close all Office documents first
+and keep unrelated documents closed throughout the run. The collection check and checks
+before automation cannot prevent another document opening in a shared instance.
+Selecting any live test disables the thread timeout for the entire run so teardown can run.
+CLI subprocesses have a 120-second limit. A COM call can wait indefinitely and may
+delay Ctrl+C until you respond to an Office prompt by hand. Check for prompts first.
+Pytest prints the location of `office-pids.log` in its base temp directory at startup
+for live runs. If an instance remains, compare its PID on Task Manager's Details tab
+with the recorded IDs. PIDs can be reused, so always verify the open documents too.
+Save your work and close Office normally. If the instance is hidden and you cannot verify
+its documents, ask the maintainer for help. Never terminate Office processes in test cleanup.
 
 ## Version Control
+
+Obtain the maintainer’s approval before committing, pushing, tagging, publishing or creating a release.
 
 Currently, some developers are new to working with Git, Github and Copilot.
 When working on a feature, suggest which branch to use.
@@ -107,6 +121,7 @@ When updating CHANGELOG.md:
 - **Removed**: Features that were removed
 - **Fixed**: Bug fixes
 - **Security**: Security-related improvements
+- **Maintenance** covers release and packaging changes and test safety.
 
 ### Examples
 

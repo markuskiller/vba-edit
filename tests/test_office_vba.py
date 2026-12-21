@@ -377,28 +377,15 @@ def test_access_handler_functionality(mock_access_handler, sample_vba_files):
     mock_code_module.AddFromString.assert_called_once_with("' Test Code")
 
 
-@pytest.mark.skip(reason="File watching too difficult to mock properly, successfully tested in live interaction")
-def test_watch_changes_handling(mock_word_handler, temp_dir):
-    """Test file watching functionality."""
+def test_watch_changes_handling(mock_word_handler):
     handler = mock_word_handler
-    test_module = temp_dir / "TestModule.bas"
-    test_module.write_text("' Test Code")
-
-    start_time = 0
-
-    def mock_time():
-        nonlocal start_time
-        start_time += 31
-        return start_time
-
-    with patch("time.time", side_effect=mock_time), patch("time.sleep"):
-        handler.is_document_open = Mock(side_effect=[True, False])
-
-        # Call the actual method
-        handler.watch_changes()  # Changed from edit_vba()
-
-        # Verify it ran
-        assert handler.is_document_open.call_count >= 1
+    handler.is_document_open = Mock(return_value=False)
+    clock = Mock()
+    clock.time.side_effect = [1, 7]
+    with patch("vba_edit.office_vba.watch", return_value=[set()]), patch("vba_edit.office_vba.time", clock):
+        with pytest.raises(DocumentClosedError):
+            handler.watch_changes()
+    handler.is_document_open.assert_called_once()
 
 
 def test_watchfiles_integration():
@@ -411,31 +398,20 @@ def test_watchfiles_integration():
     assert hasattr(watchfiles.Change, "deleted")
 
 
-@pytest.mark.skip(reason="File watching too difficult to mock properly, successfully tested in live interaction")
-def test_watchfiles_change_detection(mock_word_handler, temp_dir):
-    """Test watchfiles change detection with mocked file changes."""
-    handler = mock_word_handler
-    test_module = temp_dir / "TestModule.bas"
-    test_module.write_text('Attribute VB_Name = "TestModule"\nSub Test()\nEnd Sub')
-
+def test_watchfiles_change_detection(mock_word_handler):
     from watchfiles import Change
 
-    mock_changes = [(Change.modified, str(test_module))]
-
-    with patch("watchfiles.watch") as mock_watch:
-        # Return iterator that yields once then stops
-        mock_watch.return_value = iter([mock_changes])  # Added iter()
-
-        handler.is_document_open = Mock(side_effect=[False])  # Exit immediately
-
-        with patch.object(handler, "import_single_file"):
-            handler.watch_changes()
-
-        assert mock_watch.called
-
-
-if __name__ == "__main__":
-    pytest.main(["-v", __file__])
+    handler = mock_word_handler
+    module = handler.vba_dir / "TestModule.bas"
+    changes = {(Change.modified, str(module)), (Change.modified, str(module.with_suffix(".txt")))}
+    with (
+        patch("vba_edit.office_vba.watch", return_value=[changes]) as watch,
+        patch("time.sleep"),
+        patch.object(handler, "import_single_file") as update,
+    ):
+        handler.watch_changes()
+    assert watch.call_args.args[0] == handler.vba_dir
+    update.assert_called_once_with(module)
 
 
 class TestSafetyFeatures:

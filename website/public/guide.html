@@ -365,7 +365,7 @@ PS C:\Projects\budget&gt; Get-Content src\Reporting.bas</pre>
 
       <section id="check">
         <h2>check</h2>
-        <p>Tests whether the application lets vba-edit reach VBA projects and tells you what to change if access fails. The exit code is 0 if every requested check succeeds and 1 otherwise.</p>
+        <p>Tests whether vba-edit can access VBA projects. A successful check returns 0. A failed check returns 1. <code data-fixed>check all</code> skips missing applications and returns 1 if none are installed or any installed application fails.</p>
         <pre class="cmd"><span class="p">PS&gt; </span>excel-vba check          <span class="c"># this application</span>
 <span class="p">PS&gt; </span>excel-vba check all      <span class="c"># Excel, Word, PowerPoint and Access</span></pre>
         <p>The check creates a scratch file in a temporary folder of its own, tries to read its VBA project, then closes the scratch file and removes the folder. It starts the application if needed and closes it again; an application you already had open stays open, with your documents untouched. If Access already has a database open, the check looks at that database's project and creates nothing.</p>
@@ -410,6 +410,7 @@ PS C:\Projects\budget&gt; Get-Content src\Reporting.bas</pre>
           </tbody>
         </table></div>
         <p>All of them take <code data-fixed>-f FILE</code> like the other commands. A document that is already open is used as it is and stays open. <code data-fixed>export</code> and <code data-fixed>import</code> take <code data-fixed>-r FILE</code> (<code data-fixed>--refs-file</code>) for the TOML file; the default is <code data-fixed>&lt;document&gt;_refs.toml</code> next to the document.</p>
+        <p>For an active cloud document you can list, validate, add and remove references directly. If vba-edit cannot locate the local copy, specify a local TOML path with <code data-fixed>--refs-file</code> for reference export and import.</p>
         <div class="callout warn">
           <p class="callout-title">In 0.6.0a4, close the document first</p>
           <p>Up to 0.6.0a4, a <code data-fixed>references</code> command with <code data-fixed>-f</code> closes the document afterwards without saving, even if you had it open with unsaved changes. Save or close the document before you run one. This is <a href="#after-a4">fixed after 0.6.0a4</a>.</p>
@@ -454,7 +455,7 @@ minor = 0</pre>
         <pre class="cmd"><span class="p">PS&gt; </span>excel-vba references import -r shared-refs.toml --sync</pre>
         <p>By default, sync keeps default references and refuses filtered exports. Override these safeguards only with <code data-fixed>--force-overwrite</code> or <code data-fixed>force_overwrite = true</code> under <code data-fixed>[references]</code>. The setting under <code data-fixed>[general]</code> applies only to source exports.</p>
         <p>Sync rejects a file without a references list unless it is an empty export with vba-edit metadata. To request an empty list explicitly, put <code data-fixed>references = []</code> at the top of the file before any table. This can remove all unprotected references.</p>
-        <p>If a library has the requested GUID but a different version, sync keeps the installed version and reports both versions. If a version differs or an addition fails, sync keeps successful additions, skips all removals and exits with code 1. Review the libraries in the VBA editor before retrying.</p>
+        <p>Plain import skips an existing GUID regardless of version. Sync validates the entire list before making changes. If a version differs, sync reports both versions, keeps the installed library, skips all removals and exits with code 1. With <code data-fixed>--force-overwrite</code>, sync warns and continues with removals. A failed addition always blocks removals and returns 1. Successful additions are kept.</p>
         <h3 id="with-references">References alongside the code</h3>
         <p><code data-fixed>--with-references</code> on <code data-fixed>export</code>, <code data-fixed>import</code> and <code data-fixed>edit</code> handles the references in the same run. The file is always named <code data-fixed>&lt;document&gt;_refs.toml</code> and lives in the VBA folder.</p>
         <ul>
@@ -508,6 +509,7 @@ PS C:\Projects\budget&gt; Get-Content src\Domain\Invoice.cls -TotalCount 12</pre
         <pre data-fixed><span class="c">'@Folder("Domain.Billing")</span>
 <span class="k">Option Explicit</span></pre>
         <p>With <code data-fixed>--rubberduck-folders</code>, vba-edit turns that convention into real directories. Dots separate levels, so the module above is written to <code data-fixed>Domain\Billing\</code> inside your VBA folder. Modules without the annotation stay in the root. You do not need Rubberduck installed.</p>
+        <p>If you see <em>Unsafe @Folder annotation</em> or <em>@Folder resolves outside the VBA directory</em>, use a relative folder such as <code data-fixed>Domain.Billing</code>. Check for absolute paths, parent directory references and redirected folders. For <em>Unsafe component name</em>, rename the module in Office to a valid Windows filename. Export skips the affected module and returns 1 after processing the others.</p>
         <pre class="cmd"><span class="p">PS&gt; </span>excel-vba edit -f Budget.xlsm --vba-directory src --rubberduck-folders --in-file-headers</pre>
         <div class="tree"><span class="d">src\</span>
 ├── <span class="d">Domain\</span>
@@ -735,15 +737,15 @@ PS C:\Projects\budget&gt; excel-vba export --conf vba-config.toml</pre>
             <tr><td><code data-fixed>no_default</code>, <code data-fixed>no_installed</code>, <code data-fixed>no_custom</code></td><td>switch</td><td>the list and export filters</td></tr>
           </tbody>
         </table></div>
-        <p>Put options under <code data-fixed>[general]</code> or <code data-fixed>[references]</code>. A top-level option, unknown table or key, or invalid value type stops the command before it opens a document. Use unquoted booleans. You can keep valid options for several commands in one file. Each command applies only the options it supports.</p>
-        <p>The tables <code data-fixed>[office]</code>, <code data-fixed>[excel]</code>, <code data-fixed>[word]</code>, <code data-fixed>[access]</code>, <code data-fixed>[powerpoint]</code> and <code data-fixed>[advanced]</code> are reserved for later use.</p>
+        <p>Put options under <code data-fixed>[general]</code> or <code data-fixed>[references]</code>. An empty file, top-level option, unknown table or key, or invalid value type stops the command before it opens a document. Use unquoted booleans. You can keep valid options for several commands in one file. Each command applies only the options it supports.</p>
+        <p>Only <code data-fixed>[general]</code> and <code data-fixed>[references]</code> are supported. Any other table stops the command before it opens a document.</p>
         <div class="callout">
           <p class="callout-title">Colours in 0.6.0a4</p>
           <p>Up to 0.6.0a4 the <code data-fixed>no_color</code> key is ignored; there, pass <code data-fixed>--no-color</code> on the command line or set the <code data-fixed>NO_COLOR</code> environment variable. The key works in versions <a href="#after-a4">after 0.6.0a4</a>.</p>
         </div>
 
         <h3 id="placeholders">Placeholders</h3>
-        <p><code data-fixed>vba_directory</code> and <code data-fixed>logfile</code> may contain placeholders, in the config file and on the command line alike. <code data-fixed>file</code> accepts one of them, <code data-fixed>{config.path}</code>.</p>
+        <p><code data-fixed>vba_directory</code>, <code data-fixed>refs_file</code> and <code data-fixed>logfile</code> may contain placeholders, in the config file and on the command line alike. <code data-fixed>file</code> accepts one of them, <code data-fixed>{config.path}</code>.</p>
         <div class="table-wrap"><table>
           <thead><tr><th>Placeholder</th><th>Becomes</th><th>For <code data-fixed>C:\Projects\budget\Budget.xlsm</code></th></tr></thead>
           <tbody>
@@ -757,7 +759,7 @@ PS C:\Projects\budget&gt; excel-vba export --conf vba-config.toml</pre>
         <pre data-fixed><span class="k">[general]</span>
 file = <span class="s">"C:/Projects/budget/Budget.xlsm"</span>
 vba_directory = <span class="s">"{file.path}/{file.name}-vba"</span>   <span class="c"># C:/Projects/budget/Budget-vba</span></pre>
-        <p>The <code data-fixed>{file.…}</code> placeholders need to know the document, so give it with <code data-fixed>file</code> or <code data-fixed>--file</code> when you use them.</p>
+        <p>The <code data-fixed>{file.…}</code> placeholders use the document specified by <code data-fixed>--file</code> or <code data-fixed>file</code>. If neither is given, they use the active document. Use <code data-fixed>{file.vbaproject}</code> only in the VBA directory.</p>
 
         <h3>Paths</h3>
         <ul>
@@ -985,13 +987,15 @@ exclude = [<span class="s">"Vendor_*"</span>, <span class="s">"JsonConverter"</s
             <tr><td><em>Cannot access VBA project</em>, or a "Trust access" message</td><td>Switch on <a href="#trust">access to the VBA project</a>, then run <code>excel-vba check</code>.</td></tr>
             <tr><td><em>No active … document found</em></td><td>Open the document first, or name it with <code data-fixed>--file</code>.</td></tr>
             <tr><td>Saved changes do not arrive in Office</td><td>Is the edit session still running, and did you save the file in the watched folder? With subfolders, start the session with <code data-fixed>--rubberduck-folders</code>. If the document was closed, run <code data-fixed>import</code> to apply what you saved in the meantime, then restart the session.</td></tr>
-            <tr><td><em>Found UserForm files … but preferred header option is not enabled</em></td><td>Add <code data-fixed>--in-file-headers</code> or <code data-fixed>--save-headers</code>. See <a href="#headers">headers</a>.</td></tr>
+            <tr><td><em>UserForms require their full header information.</em></td><td>Add <code data-fixed>--in-file-headers</code> or <code data-fixed>--save-headers</code>. See <a href="#headers">headers</a>.</td></tr>
             <tr><td>A <code data-fixed>.frm</code> is refused on import for having no header</td><td>Export the form again with a header option. The form in the document was not changed.</td></tr>
             <tr><td>Umlauts, accents or symbols turn into odd characters</td><td>Editor and vba-edit disagree about the encoding. Set your <a href="#editor-setup">editor</a> to the code page vba-edit uses, or pass a matching <code data-fixed>--encoding</code>.</td></tr>
             <tr><td><em>File extension mismatch</em></td><td>The file belongs to another application. Use the tool named in the message.</td></tr>
             <tr><td>Excel: <em>… cannot open a second one with the same name</em>; in 0.6.0a4: <em>'NoneType' object has no attribute 'VBProject'</em></td><td>Another workbook with the same file name is open in Excel, which cannot open two of them. Close the other one.</td></tr>
             <tr><td><em>Unexpected error: 'charmap' codec can't encode character</em> when the output is piped or redirected</td><td>Seen up to 0.6.0a4: the output contains a symbol such as ✓ that the redirected output cannot represent. The command itself has usually done its work. With the Python package, set <code data-fixed>$env:PYTHONIOENCODING = "utf-8"</code> before running it.</td></tr>
-            <tr><td><em>Error loading configuration file</em></td><td>The file named with <code data-fixed>--conf</code> is missing or not valid TOML. Nothing was done; correct the file and run the command again. See <a href="#config">config files</a> for how Windows paths are written.</td></tr>
+            <tr><td><em>Error loading configuration file</em></td><td>Check the path and TOML syntax. Supply at least one option under <code data-fixed>[general]</code> or <code data-fixed>[references]</code>. Check table names, keys and value types against <a href="#config">the configuration tables</a>.</td></tr>
+            <tr><td><em>Office reports a URL for an open document</em></td><td>The local copy could not be verified. Save and close the document, then rerun the command with <code data-fixed>--file</code> and the local path.</td></tr>
+            <tr><td><em>Office reports a cloud URL for the active document</em></td><td>For reference export or import give a local TOML path with <code data-fixed>--refs-file</code>. For source files or placeholders, save and close the document and specify its local path with <code data-fixed>--file</code>.</td></tr>
             <tr><td><em>… VBA components could not be exported</em></td><td>The modules named in the message failed; the others were written. The lines above the message give the reason for each. See <a href="#export-result">result and exit code</a>.</td></tr>
             <tr><td><em>… contains a character the VBA editor cannot store in its code page</em></td><td>The module has a character outside the Windows code page, which Office cannot hold. Replace it, for example with <code data-fixed>ChrW()</code> in a string. See <a href="#encoding">encoding</a>.</td></tr>
             <tr><td>Bidirectional: <em>PAUSED …</em></td><td>Both sides changed, or something was deleted, renamed or moved. Compare the saved versions, then see <a href="#paused">clearing a pause</a>: only a disagreement about the code is settled by <code data-fixed>--sync-resolve</code> alone.</td></tr>
@@ -1007,7 +1011,7 @@ exclude = [<span class="s">"Vendor_*"</span>, <span class="s">"JsonConverter"</s
         <h2>Known limitations</h2>
         <ul>
           <li><strong>Windows and desktop Office only.</strong> vba-edit drives Office through its Windows automation interface. Office for Mac and Office on the web are not supported.</li>
-          <li><strong>OneDrive and SharePoint.</strong> If Office identifies an open document by a web address, vba-edit cannot verify the local copy by filename alone. Save and close the document, then use <code data-fixed>--file</code> with its local path in the synced folder. Once vba-edit opens it, the session tracks the identity reported by Office.</li>
+          <li><strong>OneDrive and SharePoint.</strong> Use the local path. After a session ends, the next command checks the web address against the OneDrive sync folders registered in Windows. If the mapping is missing or ambiguous, save and close the document, then use <code data-fixed>--file</code> with the local path. For a synced VBA folder, select <strong>Always keep on this device</strong> in File Explorer and wait for the files to download.</li>
           <li><strong>Form layouts are designed in Office.</strong> The <code data-fixed>.frx</code> of a UserForm is carried along but not editable as text, and Access forms and reports export only their code.</li>
           <li><strong>One-way <code data-fixed>edit</code> does not notice changes in the VBA editor.</strong> Use <code data-fixed>export</code>, or the experimental <a href="#bidirectional">bidirectional mode</a>.</li>
           <li><strong>Bidirectional editing covers standard and document modules only,</strong> and is experimental.</li>
@@ -1020,6 +1024,8 @@ exclude = [<span class="s">"Vendor_*"</span>, <span class="s">"JsonConverter"</s
       <section id="versions">
         <h2>Versions</h2>
         <p>This guide describes vba-edit<!-- edition -->. The <span class="badge new">0.6</span> badge marks features introduced in 0.6.0. The full history is in the <a href="https://github.com/markuskiller/vba-edit/blob/main/CHANGELOG.md">changelog</a>.</p>
+        <h3>Changes in 0.6.1</h3>
+        <p>Cloud documents use verified local paths. Folder filters need a slash, for example <code data-fixed>Utils/*</code>. Invalid configuration stops the command before it opens a document. Ctrl+C returns 130 during export, import, reference management and access checks. It ends an edit session normally.</p>
         <h3>New in 0.6.0</h3>
         <ul>
           <li><a href="#bidirectional">Bidirectional editing</a> (experimental), with the focus-loss trigger contributed by @russ-who.</li>

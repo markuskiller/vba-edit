@@ -45,12 +45,13 @@ def test_xlwings_resolves_workbook_before_using_vba_directory(tmp_path, monkeypa
     workbook = tmp_path / "Budget.xlsm"
     workbook.touch()
     args = create_cli_parser().parse_args(["export", "--xlwings", "-f", workbook.name, "--vba-directory", "source"])
-    with patch("vba_edit.excel_vba.subprocess.run") as run:
+    with patch("vba_edit.excel_vba.subprocess.run") as run, patch("vba_edit.cloud_paths.warn_if_cloud_folder") as warn:
         run.return_value.returncode = 0
         with pytest.raises(SystemExit) as exc:
             handle_xlwings_command(args)
     assert exc.value.code == 0
     assert Path.cwd() == tmp_path
+    warn.assert_called_once_with(tmp_path / "source")
     run.assert_called_once_with(["xlwings", "vba", "export", "-f", str(workbook)], cwd=tmp_path / "source", check=True)
 
 

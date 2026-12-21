@@ -2,7 +2,7 @@
 
 <!-- setup -->
 
-Prüft, ob die Anwendung vba-edit den Zugriff auf VBA-Projekte erlaubt. Falls der Zugriff gesperrt ist, erfährst du, was du ändern musst. Der Befehl endet mit Exitcode 0, wenn alle angeforderten Prüfungen erfolgreich sind, sonst mit Exitcode 1.
+Prüft, ob die Anwendung vba-edit den Zugriff auf VBA-Projekte erlaubt. Falls der Zugriff gesperrt ist, erfährst du, was du ändern musst. Eine erfolgreiche Prüfung endet mit Exitcode 0, ein Fehler mit Exitcode 1. `check all` überspringt fehlende Anwendungen und endet mit Exitcode 1, wenn keine Anwendung installiert ist oder eine Prüfung fehlschlägt.
 
 ~~~{raw} html
 <pre class="cmd"><span class="p">PS&gt; </span>excel-vba check          <span class="c"># diese Anwendung</span>

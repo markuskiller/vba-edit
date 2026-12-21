@@ -386,8 +386,8 @@ class TestHeaderDetectionPerformance:
         """Create a VBAComponentHandler instance."""
         return VBAComponentHandler()
 
-    def test_only_reads_first_10_lines(self, tmp_path, handler):
-        """Test that detection only reads first 10 lines for efficiency."""
+    def test_detects_headers_in_large_file(self, tmp_path, handler):
+        """Detect a header without scanning the entire file."""
         # Create a file with 1000 lines but headers only at top
         lines = [
             "VERSION 1.0 CLASS",
@@ -406,17 +406,17 @@ class TestHeaderDetectionPerformance:
         # Should still detect headers (they're in first 10 lines)
         assert handler.has_inline_headers(test_file) is True
 
-    def test_ignores_headers_after_line_10(self, tmp_path, handler):
-        """Test that headers after line 10 are ignored."""
-        # Create file with headers starting at line 20
+    def test_multiline_licence_before_header(self, tmp_path, handler):
+        """A licence comment can span many lines."""
         lines = [f"' Comment line {i}" for i in range(15)]
         lines.extend(("VERSION 1.0 CLASS", "BEGIN", "END"))
 
         test_file = tmp_path / "LateHeaders.bas"
         test_file.write_text("\n".join(lines), encoding="utf-8")
 
-        # Should NOT detect headers (they're after line 10)
-        assert handler.has_inline_headers(test_file) is False
+        assert handler.has_inline_headers(test_file)
+        test_file.write_text("Option Explicit\n" + "\n".join(lines), encoding="utf-8")
+        assert not handler.has_inline_headers(test_file)
 
 
 class TestConflictingHeaders:

@@ -43,6 +43,8 @@ Already installed? [Upgrade](https://vba-edit.readthedocs.io/en/stable/install.h
 4. **Verify a save.** Add a comment to a `.bas` or `.cls` file in `src` and save. When PowerShell reports `Successfully processed`, press **Alt+F11** in Excel to see the comment.
 5. **Stop with Ctrl+C** in PowerShell. The workbook stays open.
 
+For OneDrive or SharePoint, use the local synced path. In File Explorer, right-click the VBA folder and choose **Always keep on this device**. If a later command cannot verify the open workbook’s local path, save and close it, then rerun with `--file`.
+
 > Saving a source file also saves pending workbook changes. **Deleting a watched file can delete its module in Office.** Stop `edit` before switching Git branches.
 
 ### Other Office apps

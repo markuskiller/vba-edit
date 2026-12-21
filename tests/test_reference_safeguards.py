@@ -152,3 +152,31 @@ def test_noop_reference_add_and_application_ownership(tmp_path, visible, count, 
     doc.Save.assert_not_called()
     doc.Close.assert_called_once()
     assert app.Quit.called is quit_app
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_forced_version_warning_allows_removals_and_success(tmp_path, caplog, force):
+    manager = manager_with_reference("", name="Lib", guid=GUID, major=3)
+    file = tmp_path / "refs.toml"
+    file.write_text(_serialize_references_to_toml([dict(name="Lib", guid=GUID, major=6, minor=0)]))
+    cli = OfficeVBACLI("excel")
+    args = cli.create_cli_parser().parse_args(
+        ["references", "import", "--sync"] + (["--force-overwrite"] if force else [])
+    )
+    refs = manager.vb_project.References
+    keep = refs.Item.return_value
+    extra = manager_with_reference(
+        "", name="Extra", guid="{12345678-1234-1234-1234-123456789ABC}"
+    ).vb_project.References.Item.return_value
+    installed = [keep, extra]
+    refs.Count = len(installed)
+    refs.Item.side_effect = lambda index: installed[index - 1]
+    refs.Remove.side_effect = installed.remove
+    failed, changed = cli._dispatch_refs_import(manager, args, str(file))
+    assert failed == int(not force) and changed is force
+    assert installed == ([keep] if force else [keep, extra])
+    assert any(
+        record.levelname == "WARNING" and "3.0" in record.message and "6.0" in record.message
+        for record in caplog.records
+    )
+    refs.AddFromGuid.assert_not_called()

@@ -4,6 +4,10 @@
 <p>Dieses Handbuch beschreibt vba-edit<!-- edition -->. Die Kennzeichnung <span class="badge new">0.6</span> weist auf Funktionen hin, die mit 0.6.0 hinzugekommen sind. Die vollständige Versionsgeschichte findest du im <a href="https://github.com/markuskiller/vba-edit/blob/main/CHANGELOG.md">Änderungsprotokoll</a>.</p>
 ~~~
 
+## Änderungen in 0.6.1
+
+Für Cloud-Dokumente prüft vba-edit die lokalen Pfade. Ordnerfilter brauchen einen Schrägstrich, zum Beispiel `Utils/*`. Bei einer fehlerhaften Konfiguration bricht der Befehl ab, bevor er ein Dokument öffnet. Ctrl+C führt beim Export, Import, Verwalten von Verweisen und Prüfen des Zugriffs zu Exitcode 130. Eine Bearbeitungssitzung endet damit regulär.
+
 ## Neu in 0.6.0
 
 ~~~{raw} html

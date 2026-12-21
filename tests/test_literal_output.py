@@ -22,6 +22,16 @@ def rich_stream(monkeypatch):
 
 
 @pytest.mark.parametrize("command,expected", [(["check"], "[all]"), (["references", "list"], "[options]")])
+def test_usage_error_preserves_literal_brackets(command, expected, capsys):
+    with pytest.raises(SystemExit) as stop:
+        OfficeVBACLI("excel").create_cli_parser().parse_args(
+            [*command, "invalid"] if command == ["check"] else [*command, "--file"]
+        )
+    text = capsys.readouterr().err
+    assert stop.value.code == 2 and expected in text and "\\[" not in text
+
+
+@pytest.mark.parametrize("command,expected", [(["check"], "[all]"), (["references", "list"], "[options]")])
 def test_help_preserves_usage_brackets(command, expected, rich_stream):
     with pytest.raises(SystemExit) as stop:
         OfficeVBACLI("excel").create_cli_parser().parse_args([*command, "--help"])

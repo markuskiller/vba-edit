@@ -13,14 +13,6 @@ import pytest
 from rich.markup import MarkupError
 
 
-@pytest.fixture
-def isolated_logging(monkeypatch):
-    """Keep setup_logging from replacing pytest's handlers for later tests."""
-    root = logging.getLogger()
-    monkeypatch.setattr(root, "handlers", [])
-    monkeypatch.setattr(root, "level", root.level)
-
-
 class TestRichIntegration:
     """Test Rich library integration and formatter behavior."""
 

@@ -26,6 +26,7 @@ from vba_edit.exceptions import (
     VBAAccessError,
     check_rpc_error,
 )
+from vba_edit.cloud_paths import local_cloud_file
 from vba_edit.path_utils import resolve_path
 
 # Configure module logger
@@ -670,6 +671,8 @@ class VBAFileChangeHandler:
 def _local_document_path(full_name: str) -> str:
     """File and log placeholders require a local path, even for synced documents."""
     if full_name.casefold().startswith(("https://", "http://")):
+        if local := local_cloud_file(full_name):
+            return str(local)
         raise ApplicationError(
             "Office reports a cloud URL for the active document. Save and close it, "
             "then rerun with --file and the local path in your synced folder."
@@ -1123,6 +1126,19 @@ def check_office_app(app: OfficeApp) -> bool:
         app.cleanup()
 
 
+def _registered_office_app(app: OfficeApp) -> bool:
+    """Only a missing COM registration is a skip. Other startup failures matter."""
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, app.prog_id + r"\CLSID"):
+            return True
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True  # Cannot inspect registration. Run the normal check.
+
+
 def check_vba_trust_access(app_name: Optional[str] = None) -> bool:
     if not app_name:
         app_name = "Office applications"
@@ -1148,10 +1164,18 @@ def check_vba_trust_access(app_name: Optional[str] = None) -> bool:
         apps = [cls() for cls in app_classes.values()]
 
     passed = True
+    checked = 0
     for app in apps:
+        if len(apps) > 1 and not _registered_office_app(app):
+            logger.info("%s skipped (not installed).", app.prog_id.split(".")[0])
+            continue
+        checked += 1
         if not check_office_app(app):
             passed = False
         logger.info("\n")
+    if not checked:
+        logger.warning("No supported Office applications are installed.")
+        return False
     return passed
 
 

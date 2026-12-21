@@ -144,7 +144,6 @@ class TestCoreUserFormHandling:
         "The functionality this test validates (UserForm type preservation during import) "
         "has been manually verified and is working correctly in production."
     )
-    @pytest.mark.timeout(60)  # Would need more time for COM operations if enabled
     def test_userform_maintains_type_after_import(self, vba_app, tmp_path):
         """Test UserForm doesn't become a standard module on import.
 
@@ -156,7 +155,7 @@ class TestCoreUserFormHandling:
         - WRONG: temp_file = self.vba_dir / f"{name}.tmp"
         - RIGHT: temp_file = self.vba_dir / f"{name}_temp{file_extension}"
         """
-        import win32com.client
+        from .helpers import get_or_create_app
         from vba_edit.office_vba import VBATypes
 
         # Skip if app doesn't support UserForms well
@@ -180,7 +179,7 @@ class TestCoreUserFormHandling:
         if vba_app not in app_map:
             pytest.skip(f"UserForm test not configured for {vba_app}")
 
-        app_class, collection_name, ext, file_format = app_map[vba_app]
+        _app_class, collection_name, ext, file_format = app_map[vba_app]
 
         # Create test document with UserForm
         test_file = tmp_path / f"test_userform.{ext}"
@@ -190,9 +189,7 @@ class TestCoreUserFormHandling:
         app = None
         doc = None
         try:
-            app = win32com.client.DispatchEx(app_class)
-            if vba_app != "powerpoint":
-                app.Visible = False
+            app = get_or_create_app(vba_app)
 
             collection = getattr(app, collection_name)
             doc = collection.Add()
@@ -217,9 +214,6 @@ class TestCoreUserFormHandling:
                 doc.Close(SaveChanges=False)
             doc = None
 
-            app.Quit()
-            app = None
-
             # Give Office time to fully release COM objects
             time.sleep(1.0)
 
@@ -232,12 +226,6 @@ class TestCoreUserFormHandling:
                     else:
                         doc.Close(SaveChanges=False)
                     doc = None
-            except Exception:
-                pass
-            try:
-                if app is not None:
-                    app.Quit()
-                    app = None
             except Exception:
                 pass
 
@@ -276,9 +264,7 @@ class TestCoreUserFormHandling:
         doc = None
         try:
             # Open a fresh app instance for verification
-            app = win32com.client.DispatchEx(app_class)
-            if vba_app != "powerpoint":
-                app.Visible = False
+            app = get_or_create_app(vba_app)
 
             collection = getattr(app, collection_name)
             doc = collection.Open(str(test_file))
@@ -302,9 +288,6 @@ class TestCoreUserFormHandling:
                 doc.Close(SaveChanges=False)
             doc = None
 
-            app.Quit()
-            app = None
-
             # Now safe to assert
             assert actual_type == VBATypes.VBEXT_CT_MSFORM, (
                 f"TestUserForm should be VBEXT_CT_MSFORM ({VBATypes.VBEXT_CT_MSFORM}), but is type {actual_type}"
@@ -319,11 +302,6 @@ class TestCoreUserFormHandling:
                         doc.Close()
                     else:
                         doc.Close(SaveChanges=False)
-            except Exception:
-                pass
-            try:
-                if app is not None:
-                    app.Quit()
             except Exception:
                 pass
 

@@ -7,26 +7,19 @@ Integration tests are deselected by default. Opt in with -m integration on a ded
 """
 
 import tempfile
+import weakref
 from pathlib import Path
 
 import pytest
-import win32com.client
 
+from tests.cli.helpers import private_reference_app
 from vba_edit.reference_manager import ReferenceManager
 
 
 @pytest.fixture(scope="module")
 def word_app():
-    """Run in a private Word instance and leave any unexpected documents open."""
-    word = win32com.client.DispatchEx("Word.Application")
-    try:
-        word.Visible = False
-        yield word
-    finally:
-        if word.Documents.Count == 0:
-            word.Quit()
-        else:
-            word.Visible = True
+    with private_reference_app("word") as app:
+        yield app
 
 
 @pytest.fixture
@@ -34,7 +27,7 @@ def test_document(word_app):
     """Create a test Word document for each test."""
     doc = word_app.Documents.Add()
     try:
-        yield doc
+        yield weakref.proxy(doc)
     finally:
         doc.Close(SaveChanges=False)
 

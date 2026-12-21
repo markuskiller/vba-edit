@@ -6,6 +6,31 @@ from tests.test_class_reimport import HEADER, FakeComponent, FakeComponents
 from tests.test_failure_reporting import make_handler
 
 
+@pytest.mark.parametrize(
+    "prefix,encoding",
+    [
+        ("\ufeff", "utf-8"),
+        ("\ufeff", "cp1252"),
+        ("\ufeff", "cp1250"),
+        ("\ufeff", "cp1251"),
+        ("\ufeff", "cp932"),
+        ("  ' licence\n\n", "utf-8"),
+        ("Rem licence\n", "utf-8"),
+    ],
+)
+def test_inline_headers_after_preamble(tmp_path, prefix, encoding):
+    handler = make_handler(tmp_path)
+    handler.encoding = encoding
+    parser = handler.component_handler
+    path = tmp_path / "Widget.cls"
+    body = "Option Explicit\n' Příliš žluťoučký"
+    path.write_bytes((prefix + HEADER + "\n" + body).encode("utf-8"))
+    assert parser.has_inline_headers(path, encoding)
+    header, code = parser.split_vba_content(handler._read_source_file(path))
+    assert header == HEADER.strip()
+    assert code == (prefix if "licence" in prefix else "") + body
+
+
 @pytest.mark.parametrize("marker", ["VERSION", "Begin", "VERSION = 3"])
 def test_header_like_text_in_body_is_code(tmp_path, marker):
     handler = make_handler(tmp_path)

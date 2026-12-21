@@ -97,7 +97,6 @@ from vba_edit.cli_common import (
     get_office_config,
 )
 from vba_edit.exceptions import (
-    ApplicationError,
     DocumentClosedError,
     DocumentNotFoundError,
     PathError,
@@ -117,6 +116,7 @@ from vba_edit.office_vba import (
     open_refused_message,
 )
 from vba_edit.path_utils import get_document_paths
+from vba_edit.cloud_paths import local_cloud_file
 from vba_edit.utils import get_active_office_document, setup_logging
 from vba_edit.console import error
 
@@ -188,6 +188,15 @@ OFFICE_SPECIAL_HANDLING = {
     "word": {},
     "powerpoint": {},
 }
+
+
+class _ReferenceCommands(argparse._SubParsersAction):
+    """Validate a parent -r once the references subcommand is known."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "refs_file", None) is not None and values[0] not in ("import", "export"):
+            parser.error("--refs-file (-r) applies only to references export and import")
+        super().__call__(parser, namespace, values, option_string)
 
 
 class OfficeVBACLI:
@@ -369,7 +378,7 @@ class OfficeVBACLI:
             choices=["all"],
             default=None,
             metavar="all",
-            help="verify VBA project access for all supported Office applications (default: this application only)",
+            help="Check installed Office applications. Missing apps are skipped. Fails if none are installed or a check fails.",
         )
         add_common_option_group(check_parser)  # Add common options to check command
 
@@ -408,9 +417,12 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
             formatter_class=EnhancedHelpFormatter,
             add_help=False,
         )
+        add_references_file_arguments(references_parser)
+        add_references_output_arguments(references_parser)
         add_common_option_group(references_parser)
 
         refs_subparsers = references_parser.add_subparsers(
+            action=_ReferenceCommands,
             dest="refs_subcommand",
             required=False,
             title="Commands",
@@ -462,13 +474,13 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
             "--sync",
             dest="sync",
             action="store_true",
-            help="Make document match the TOML file exactly — add missing and remove extra references",
+            help="Add missing and remove extra references. A version mismatch normally blocks removals.",
         )
         sync_group.add_argument(
             "--force-overwrite",
             dest="force_overwrite",
             action="store_true",
-            help="Allow removing default references and syncing from filtered exports",
+            help="Allow removing default references, syncing filtered exports and proceeding after version warnings",
         )
         add_config_arguments(import_refs_parser)
         add_common_option_group(import_refs_parser)
@@ -525,7 +537,7 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
         # Common options can appear on either side of the references subcommand.
         # Only the parent supplies their defaults, so absent child options cannot
         # overwrite values explicitly supplied on the parent.
-        common = {"verbose", "no_color", "logfile"}
+        common = {"verbose", "no_color", "logfile", "file", "refs_file"}
         for child in refs_subparsers.choices.values():
             for action in child._actions:
                 if action.dest in common:
@@ -929,7 +941,8 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
                 warning(summary)
                 if failed:
                     warning(f"{failed} reference(s) could not be processed — check log for details")
-                failed += mismatches
+                if not force_overwrite:
+                    failed += mismatches
             else:
                 success(summary)
         else:
@@ -1045,26 +1058,10 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
             return  # pragma: no cover — parse_args(--help) exits
         file_arg = getattr(args, "file", None)
 
-        # Resolve document path
-        if file_arg:
-            doc_path = str(Path(file_arg).resolve())
-        else:
-            try:
-                doc_path = getattr(args, "_active_file", None) or get_active_office_document(self.office_app)
-            except ApplicationError as e:
-                self.logger.error(str(e))
-                sys.exit(1)
-
+        doc_path = str(Path(file_arg).resolve()) if file_arg else ""
         app_name = self.config["app_name"]
         file_type = self.config["file_type"]
-
-        # Derive default refs file path from document stem
         refs_file = getattr(args, "refs_file", None)
-        if not refs_file and subcommand in ("export", "import"):
-            doc_stem = Path(doc_path).stem
-            refs_file = str(Path(doc_path).parent / f"{doc_stem}_refs.toml")
-
-        self.logger.info(f"References command '{subcommand}' on {file_type}: {doc_path}")
 
         opened_doc = False
         app = None
@@ -1079,11 +1076,32 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
                 "powerpoint": "PowerPoint.Application",
             }
             dispatch_id = office_dispatch_ids[self.office_app]
-            app = win32com.client.Dispatch(dispatch_id)
-            started_app = bool(file_arg) and not bool(app.Visible)
-            app.Visible = True
-
+            if file_arg:
+                app = win32com.client.Dispatch(dispatch_id)
+                started_app = not bool(app.Visible)
+                app.Visible = True
+            else:
+                # Use the same running instance for the active object and its identity.
+                try:
+                    app = win32com.client.GetObject(Class=dispatch_id)
+                except Exception as exc:
+                    raise VBAError(f"Open a {file_type} in {app_name} first or specify --file.") from exc
             doc, opened_doc = self._open_doc_for_references(app, file_arg, doc_path, file_type)
+            if not file_arg:
+                doc_path = str(doc.Name if self.office_app == "access" else doc.FullName)
+                if doc_path.casefold().startswith(("https://", "http://")):
+                    doc_path = str(local_cloud_file(doc_path) or doc_path)
+                if (active := getattr(args, "_active_file", None)) and active.casefold() != doc_path.casefold():
+                    raise VBAError("The active document changed while resolving paths. Run the command again.")
+            if not refs_file and subcommand in ("export", "import"):
+                if doc_path.casefold().startswith(("https://", "http://")):
+                    raise VBAError(
+                        "Office reports a cloud URL for the active document. "
+                        "Specify a local references file with --refs-file (-r)."
+                    )
+                path = Path(doc_path)
+                refs_file = str(path.with_name(f"{path.stem}_refs.toml"))
+            self.logger.info(f"References command '{subcommand}' on {file_type}: {doc_path}")
             vb_project = self._access_vb_project(app, doc_path) if self.office_app == "access" else None
             manager = ReferenceManager(doc, vb_project=vb_project)
             failed, changed = self._dispatch_refs_subcommand(manager, subcommand, args, doc_path, refs_file)
@@ -1134,11 +1152,12 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
 
     def _validate_config(self, parser: argparse.ArgumentParser, config: dict) -> None:
         """Validate the types argparse would require, including options for other commands."""
-        reserved = {"office", "excel", "word", "access", "powerpoint", "advanced"}
+        if not config or all(values == {} for values in config.values()):
+            raise ValueError("Empty configuration. Supply options under [general] or [references].")
         for section, values in config.items():
             if not isinstance(values, dict):
                 raise ValueError(f"Place {section!r} inside [general] or [references]")
-            if section not in reserved and section not in (CONFIG_SECTION_GENERAL, CONFIG_SECTION_REFERENCES):
+            if section not in (CONFIG_SECTION_GENERAL, CONFIG_SECTION_REFERENCES):
                 raise ValueError(f"Unknown configuration table [{section}]. Use [general] or [references].")
         actions = {}
 
@@ -1178,7 +1197,7 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
         config_path = getattr(args, "conf", None)
         args = resolve_all_placeholders(args, config_path)
         if not getattr(args, "file", None) and args.command in ("edit", "import", "export", "references"):
-            if any("{file." in (getattr(args, key, None) or "") for key in ("vba_directory", "logfile")):
+            if any("{file." in (getattr(args, key, None) or "") for key in ("vba_directory", "logfile", "refs_file")):
                 args._active_file = get_active_office_document(self.office_app)
                 args = resolve_all_placeholders(args, config_path, args._active_file)
         for key in CONFIG_KEY_PLACEHOLDERS:
@@ -1212,6 +1231,8 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
                 if config_defaults := self._get_config_defaults(
                     target_parser, config, references=command == "references"
                 ):
+                    if command == "references" and pre_args.refs_subcommand not in ("export", "import"):
+                        config_defaults.pop("refs_file", None)
                     # Don't let the config file silently set the other side of a mutually
                     # exclusive header pair when the user already specified one on the CLI.
                     if getattr(pre_args, "save_headers", False):

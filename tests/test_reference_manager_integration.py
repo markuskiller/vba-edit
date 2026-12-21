@@ -7,35 +7,21 @@ They test the ReferenceManager with real Excel COM objects.
 Integration tests are deselected by default. Opt in with -m integration on a dedicated Office VM.
 """
 
-import gc
 import tempfile
 import weakref
 from pathlib import Path
 
 import pytest
-import win32com.client
 
 from vba_edit.exceptions import VBAReferenceError
+from tests.cli.helpers import private_reference_app
 from vba_edit.reference_manager import ReferenceManager
 
 
 @pytest.fixture(scope="module")
 def excel_app():
-    """Run in a private Excel instance and leave any unexpected documents open."""
-    excel = win32com.client.DispatchEx("Excel.Application")
-    try:
-        excel.Visible = False
-        # Pytest keeps fixture results until after module teardown. Own the COM
-        # objects in the generators so no workbook proxy outlives Excel.Quit().
-        yield weakref.proxy(excel)
-    finally:
-        # Release any VBProject proxies held by exception traceback cycles
-        # while the COM server is still available.
-        gc.collect()
-        if excel.Workbooks.Count == 0:
-            excel.Quit()
-        else:
-            excel.Visible = True
+    with private_reference_app("excel") as app:
+        yield app
 
 
 @pytest.fixture

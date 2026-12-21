@@ -62,8 +62,8 @@ PS C:\Projects\budget&gt; excel-vba export --conf vba-config.toml</pre>
 ~~~
 
 ~~~{raw} html
-<p>Trage die Optionen unter <code data-fixed="">[general]</code> oder <code data-fixed="">[references]</code> ein. Bei Optionen ausserhalb einer Tabelle, unbekannten Tabellen oder Schlüsseln und falschen Werttypen bricht der Befehl ab, bevor er ein Dokument öffnet. Schreibe die Werte für Schalter ohne Anführungszeichen. Du kannst gültige Optionen für mehrere Befehle in derselben Datei ablegen. Jeder Befehl verwendet nur die für ihn passenden Optionen.</p>
-<p>Die Tabellen <code data-fixed="">[office]</code>, <code data-fixed="">[excel]</code>, <code data-fixed="">[word]</code>, <code data-fixed="">[access]</code>, <code data-fixed="">[powerpoint]</code> und <code data-fixed="">[advanced]</code> sind für eine spätere Verwendung reserviert.</p>
+<p>Trage die Optionen unter <code data-fixed="">[general]</code> oder <code data-fixed="">[references]</code> ein. Bei einer leeren Datei, Optionen ausserhalb einer Tabelle, unbekannten Tabellen oder Schlüsseln und falschen Werttypen bricht der Befehl ab, bevor er ein Dokument öffnet. Schreibe die Werte für Schalter ohne Anführungszeichen. Du kannst gültige Optionen für mehrere Befehle in derselben Datei ablegen. Jeder Befehl verwendet nur die für ihn passenden Optionen.</p>
+<p>Nur <code data-fixed="">[general]</code> und <code data-fixed="">[references]</code> sind zulässig. Bei jeder anderen Tabelle bricht der Befehl ab, bevor er ein Dokument öffnet.</p>
 ~~~
 
 ~~~{raw} html
@@ -77,7 +77,7 @@ PS C:\Projects\budget&gt; excel-vba export --conf vba-config.toml</pre>
 ## Platzhalter
 
 ~~~{raw} html
-<p>Für <code data-fixed="">vba_directory</code> und <code data-fixed="">logfile</code> kannst du sowohl in der Konfigurationsdatei als auch auf der Kommandozeile Platzhalter verwenden. Für <code data-fixed="">file</code> ist nur <code data-fixed="">{config.path}</code> zulässig.</p>
+<p>Für <code data-fixed="">vba_directory</code>, <code data-fixed="">refs_file</code> und <code data-fixed="">logfile</code> kannst du sowohl in der Konfigurationsdatei als auch auf der Kommandozeile Platzhalter verwenden. Für <code data-fixed="">file</code> ist nur <code data-fixed="">{config.path}</code> zulässig.</p>
 ~~~
 
 ~~~{raw} html
@@ -100,7 +100,7 @@ vba_directory = <span class="s">"{file.path}/{file.name}-vba"</span>   <span cla
 ~~~
 
 ~~~{raw} html
-<p>Damit vba-edit die Platzhalter <code data-fixed="">{file.…}</code> auflösen kann, muss das Dokument bekannt sein. Gib es mit <code data-fixed="">file</code> oder <code data-fixed="">--file</code> an.</p>
+<p>Die Platzhalter <code data-fixed="">{file.…}</code> beziehen sich auf das Dokument, das du mit <code data-fixed="">--file</code> oder <code data-fixed="">file</code> angibst. Ohne diese Angabe verwendet vba-edit das aktive Dokument. <code data-fixed="">{file.vbaproject}</code> ist nur im Pfad zum VBA-Ordner zulässig.</p>
 ~~~
 
 ## Pfade

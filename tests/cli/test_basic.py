@@ -12,6 +12,35 @@ class TestCLIBasic:
     """Basic tests for all Office VBA CLIs."""
 
     @pytest.mark.office
+    def test_color_spellings_are_equivalent(self, vba_app, monkeypatch, capsys, isolated_logging):
+        import sys
+        from rich.console import Console
+        from vba_edit import console as output
+
+        def render(*options):
+            with monkeypatch.context() as patch:
+                patch.setattr(sys, "argv", [f"{vba_app}-vba", "check", *options, "--help"])
+                terminal = Console(
+                    file=sys.stdout,
+                    theme=output.custom_theme,
+                    force_terminal=True,
+                    no_color=False,
+                    color_system="standard",
+                    legacy_windows=False,
+                    width=120,
+                )
+                patch.setattr(output, "console", terminal)
+                patch.setattr(output, "error_console", terminal)
+                patch.setattr(output, "_colors_disabled", False)
+                with pytest.raises(SystemExit) as stop:
+                    OfficeVBACLI(vba_app).main()
+                assert stop.value.code == 0
+                return capsys.readouterr().out
+
+        assert "\x1b" in render()
+        plain = render("--no-color")
+        assert plain == render("--no-colour") and "[all]" in plain and "\x1b" not in plain
+
     def test_help(self, vba_app):
         """Test help text display."""
         cli = CLITester(f"{vba_app}-vba")

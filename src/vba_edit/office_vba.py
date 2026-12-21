@@ -39,9 +39,10 @@ from vba_edit.utils import (
     get_windows_ansi_codepage,
     is_vba_access_error,
 )
+from vba_edit import cloud_paths
 from vba_edit.console import console
 from vba_edit.module_filter import ModuleFilter
-from vba_edit.source_io import is_reserved_path, write_source_files
+from vba_edit.source_io import atomic_bytes, is_reserved_path, open_vba_source, write_source_files
 
 from vba_edit.cli_common import (
     get_placeholders_for_config_key,
@@ -156,6 +157,7 @@ def find_open_document(collection: Any, attribute: str, wanted: str) -> Any:
     open it a second time unless an exact local match is found in the collection.
     """
     uncertain_url = False
+    mapped = []
     filename = Path(wanted).name
     try:
         if collection is None:
@@ -166,12 +168,19 @@ def find_open_document(collection: Any, attribute: str, wanted: str) -> Any:
             if _same_document(value, wanted):
                 return document
             if attribute == "FullName" and value.lower().startswith(("https://", "http://")):
+                local = cloud_paths.local_cloud_file(value)
+                if local is not None:
+                    if _same_document(local, wanted):
+                        mapped.append(document)
+                    continue
                 url_name = Path(unquote(urlsplit(value).path)).name
                 if _same_document(url_name, filename) or _same_document(getattr(document, "Name", ""), filename):
                     uncertain_url = True
     except Exception as e:
         logger.debug(f"Could not look for an open document: {e}")
-    if uncertain_url:
+    if len(mapped) == 1:
+        return mapped[0]
+    if uncertain_url or mapped:
         raise VBAError(
             f"Office reports a URL for an open document named '{filename}'. "
             "Its local path cannot be verified. Save and close it, then run the command "
@@ -536,7 +545,7 @@ class VBAComponentHandler:
             if in_file_headers:
                 # When using in-file headers, check the file content directly
                 try:
-                    with open(file_path, "r", encoding=encoding) as f:
+                    with open_vba_source(file_path, encoding) as f:
                         content = f.read()
                     header, _ = self.split_vba_content(content)
                     if header:
@@ -546,13 +555,22 @@ class VBAComponentHandler:
             # Use separate header file (also when the file was expected to carry its own header but does not)
             header_file = file_path.with_suffix(".header")
             if header_file.exists():
-                with open(header_file, "r", encoding=header_encoding or encoding) as f:
+                with open_vba_source(header_file, header_encoding or encoding) as f:
                     return self.determine_cls_type(f.read())
 
             logger.debug(f"No header file found for {file_path}, treating as regular class module")
             return VBAModuleType.CLASS
 
         raise ValueError(f"Unknown file extension: {suffix}")
+
+    @staticmethod
+    def _without_bom(text: str) -> str:
+        return text.removeprefix("\ufeff")
+
+    @staticmethod
+    def _preamble_line(text: str) -> bool:
+        line = text.strip()
+        return not line or line.startswith("'") or bool(re.match(r"rem(?:\s|$)", line, re.IGNORECASE))
 
     def split_vba_content(self, content: str) -> Tuple[str, str]:
         """Split VBA content into header and code sections.
@@ -569,64 +587,50 @@ class VBAComponentHandler:
             VB_PredeclaredId, VB_Exposed) are considered part of the header.
             Procedure-level attributes are considered part of the code.
         """
+        content = self._without_bom(content)
         if not content.strip():
             return "", ""
 
         lines = content.splitlines()
-        last_header_idx = -1
-        in_begin_block = False
-
-        for i, line in enumerate(lines):
-            stripped = line.strip()
-
-            # Check for header components
-            if re.match(r"VERSION\s+\d", stripped, re.IGNORECASE):
-                last_header_idx = i
-            elif stripped.upper() == "BEGIN" or stripped.upper().startswith("BEGIN "):
-                # Matches both "BEGIN" (class modules) and "Begin {GUID} UserFormName" (UserForms)
-                in_begin_block = True
-                last_header_idx = i
-            elif stripped.upper() == "END" and in_begin_block:
-                in_begin_block = False
-                last_header_idx = i
-            elif in_begin_block:
-                # Lines inside BEGIN/END block (like MultiUse or form properties)
-                last_header_idx = i
-            elif stripped.lower().startswith("attribute vb_"):
-                last_header_idx = i
-            elif stripped or last_header_idx >= 0:
-                # A header can only start at the first nonblank line.
+        # A licence comment before the exported header belongs in the VBA body.
+        # Stop at the first code line so a later enum member cannot start a header.
+        start = 0
+        while start < len(lines):
+            if not self._preamble_line(lines[start]):
                 break
+            start += 1
 
-        if last_header_idx == -1:
+        end = start
+        depth = 0
+        for line in lines[start:]:
+            stripped = line.strip().upper()
+            if stripped == "BEGIN" or stripped.startswith("BEGIN "):
+                depth += 1
+            elif depth:
+                if stripped == "END":
+                    depth -= 1
+            elif not (re.match(r"VERSION\s+\d", stripped) or stripped.startswith("ATTRIBUTE VB_")):
+                break
+            end += 1
+
+        if end == start:
             return "", content
 
-        header = "\n".join(lines[: last_header_idx + 1])
-        code = "\n".join(lines[last_header_idx + 1 :])
-
+        header = "\n".join(lines[start:end])
+        code = "\n".join(lines[:start] + lines[end:])
         return header.strip(), code.strip("\n")
 
     def has_inline_headers(self, file_path: Path, encoding: str = "utf-8") -> bool:
-        """Detect if a code file contains embedded VBA headers.
-
-        Checks if the file starts with header markers like VERSION, BEGIN, or Attribute.
-        This allows automatic detection of header format during import.
-
-        Only the first nonblank line can start a header.
-
-        Args:
-            file_path: Path to the code file to check
-            encoding: File encoding to use
-
-        Returns:
-            True if file contains inline headers, False otherwise
-        """
+        """Use the same preamble and header rules for detection and import."""
         try:
-            with open(file_path, "r", encoding=encoding) as f:
-                first_line = next((line for line in f if line.strip()), "")
-            header, _ = self.split_vba_content(first_line)
-            return bool(header)
-
+            with open_vba_source(file_path, encoding) as source:
+                for i, line in enumerate(source):
+                    if i == 0:
+                        line = self._without_bom(line)
+                    if not self._preamble_line(line):
+                        header, _ = self.split_vba_content(line)
+                        return bool(header)
+            return False
         except Exception as e:
             logger.debug(f"Error checking for inline headers in {file_path}: {e}", exc_info=True)
             return False
@@ -924,6 +928,7 @@ class OfficeVBAHandler(ABC):
             # Set while attaching: was the application running, was the document open, before vba-edit came?
             self._app_was_running = False
             self._document_was_open = False
+            self._checked_cloud_folder = False
             self._attached_full_name: str | None = None
             self.component_handler = VBAComponentHandler(use_rubberduck_folders, app_name=self.app_name)
 
@@ -984,7 +989,7 @@ class OfficeVBAHandler(ABC):
 
     def _read_source_file(self, path: Path, errors: str = "strict") -> str:
         """Read a file from the VBA directory in its own encoding."""
-        with open(path, "r", encoding=self._file_encoding(path), errors=errors) as f:
+        with open_vba_source(path, self._file_encoding(path), errors=errors) as f:
             return f.read()
 
     def _write_source_file(self, path: Path, text: str, *, header: str = "") -> str:
@@ -1067,6 +1072,9 @@ class OfficeVBAHandler(ABC):
 
             logger.debug("VBA project accessed successfully")
             self._resolve_vbaproject_placeholder(vba_project.Name)
+            if not self._checked_cloud_folder:
+                self._checked_cloud_folder = True
+                cloud_paths.warn_if_cloud_folder(self.vba_dir)
             return vba_project
 
         except Exception as e:
@@ -1513,8 +1521,11 @@ class OfficeVBAHandler(ABC):
 
             # VBComponent.Export also writes a form's .frx. Stage both files until the
             # annotation in the exported code has been validated and the code encoded.
-            with tempfile.TemporaryDirectory(dir=directory, prefix=".export-") as staging:
-                temp_file = Path(staging) / f"{name}.tmp"
+            # Keep interrupted exports out of the watched, often synced source tree.
+            temporary = tempfile.TemporaryDirectory(prefix="vba-edit-export-", ignore_cleanup_errors=True)
+            staging = Path(temporary.name)
+            try:
+                temp_file = staging / f"{name}.tmp"
                 component.Export(str(temp_file))
                 content = temp_file.read_text(encoding=self.office_encoding)
                 header, code = self.component_handler.split_vba_content(content)
@@ -1524,7 +1535,15 @@ class OfficeVBAHandler(ABC):
                     target_directory.mkdir(parents=True, exist_ok=True)
                 used_encoding = self._write_component_files(name, header, code, info, target_directory)
                 if info["type"] == VBATypes.VBEXT_CT_MSFORM:
-                    self._handle_form_binary_export(name, Path(staging), target_directory)
+                    self._handle_form_binary_export(name, staging, target_directory)
+            finally:
+                try:
+                    temporary.cleanup()
+                except OSError as exc:
+                    logger.debug("Could not remove export staging directory %s: %s", staging, exc)
+                else:
+                    if staging.exists():
+                        logger.debug("Export staging directory is still in use: %s", staging)
 
             logger.info(f"Exported: {name}" + (f" (folder: {folder_path})" if folder_path else ""))
             return used_encoding
@@ -1651,10 +1670,11 @@ class OfficeVBAHandler(ABC):
         name = file_path.stem
 
         # Read the complete file content
-        full_content = self._read_source_file(file_path).strip()
+        full_content = self._read_source_file(file_path)
 
         # Split into header and code
         header, code = self.component_handler.split_vba_content(full_content)
+        full_content = f"{header}\n{code}" if header else code
 
         # Add Rubberduck folder annotation if enabled
         if self.use_rubberduck_folders:
@@ -2127,7 +2147,8 @@ class OfficeVBAHandler(ABC):
                     return
                 self._make_writable(frx_target)
                 if frx_source.parent.resolve() == Path(export_directory).resolve():
-                    os.replace(frx_source, frx_target)
+                    # The system temp directory may be on another drive.
+                    atomic_bytes(frx_target, frx_source.read_bytes())
                 else:
                     shutil.copy2(str(frx_source), str(frx_target))
                 if target_directory != self.vba_dir:
@@ -2485,6 +2506,7 @@ class OfficeVBAHandler(ABC):
 
             # A project-dependent path can be checked only after opening the document.
             if not self.vba_dir.is_dir():
+                self.close_document()
                 raise VBAError(f"VBA directory does not exist: {self.vba_dir}")
 
             # Find all VBA files, recursively if Rubberduck folders are enabled
@@ -2704,6 +2726,7 @@ class OfficeVBAHandler(ABC):
 
             components = vba_project.VBComponents
             if not components.Count:
+                self.vba_dir.mkdir(parents=True, exist_ok=True)
                 logger.info(f"No VBA components found in the {self.document_type}.")
                 return
 
@@ -2730,7 +2753,7 @@ class OfficeVBAHandler(ABC):
 
             # Warn about .frx files if forms were exported
             if has_forms:
-                logger.info("NOTE: UserForm binary files (.frx) are exported as read-only to prevent corruption.")
+                logger.info("NOTE: UserForm binary files (.frx) in Rubberduck subfolders are set read-only.")
                 logger.info("      Modifying .frx files will corrupt the UserForm and cause deletion from VBA project.")
                 logger.info("      Only edit .frm files - .frx files are handled automatically.")
 

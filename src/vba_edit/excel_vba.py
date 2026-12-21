@@ -40,6 +40,9 @@ def handle_xlwings_command(args):
         cmd.extend(["-v"])
 
     target_dir = Path(args.vba_directory).resolve() if args.vba_directory else None
+    from vba_edit.cloud_paths import warn_if_cloud_folder
+
+    warn_if_cloud_folder(target_dir or Path.cwd())
     if target_dir and args.command != "import":
         target_dir.mkdir(parents=True, exist_ok=True)
 

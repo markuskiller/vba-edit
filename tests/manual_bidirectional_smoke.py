@@ -1,6 +1,6 @@
 """Live smoke check using a new Office instance and disposable documents only.
 
-Run separately from pytest (whose global fixtures terminate Office processes):
+Run separately from pytest with Office closed and explicit permission.
     python -m tests.manual_bidirectional_smoke --host excel --directory _workbench/spike-excel
 
 No macros are executed and only this check's document/application are closed.

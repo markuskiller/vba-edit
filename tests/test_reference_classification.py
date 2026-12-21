@@ -423,20 +423,18 @@ class TestTomlFilterMetadata:
         output = _serialize_references_to_toml([], filters=None)
         assert "filters" not in output
 
-    def test_filters_parseable_as_toml(self):
+    def test_filters_parseable_as_toml(self, tmp_path):
         """The serialized filters value can be parsed back as valid TOML."""
         from vba_edit.reference_manager import _serialize_references_to_toml, _load_toml
-        import tempfile
 
         output = _serialize_references_to_toml(
             [_make_ref()],
             document_name="Test.xlsm",
             filters=["no_default", "no_custom"],
         )
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".toml", delete=False, encoding="utf-8") as f:
-            f.write(output)
-            f.flush()
-            data = _load_toml(Path(f.name))
+        file = tmp_path / "filters.toml"
+        file.write_text(output, encoding="utf-8")
+        data = _load_toml(file)
 
         assert data["metadata"]["filters"] == ["no_default", "no_custom"]
 

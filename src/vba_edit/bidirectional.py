@@ -21,7 +21,7 @@ from pathlib import Path
 from watchfiles import watch
 
 from vba_edit.exceptions import DocumentClosedError, RPCError, VBAError
-from vba_edit.source_io import atomic_bytes, is_reserved_path, write_source_files
+from vba_edit.source_io import atomic_bytes, is_reserved_path, open_vba_source, write_source_files
 
 logger = logging.getLogger(__name__)
 STATE_VERSION = 1
@@ -321,11 +321,13 @@ class OfficeAdapter:
             if any(key.casefold() == name.casefold() for key in result):
                 raise VBAError(f"Duplicate source component name: {name}")
             kind = 1 if path.suffix.lower() == ".bas" else 3 if path.suffix.lower() == ".frm" else 2
-            raw = path.read_text(encoding=h.encoding)
+            with open_vba_source(path, h.encoding) as source:
+                raw = source.read()
             snap = Snapshot.parse(name, kind, path.relative_to(self.root).as_posix(), raw)
             if not snap.header and path.with_suffix(".header").exists():
                 header_path = self.path(path.with_suffix(".header").relative_to(self.root).as_posix())
-                header = header_path.read_text(encoding=h.encoding)
+                with open_vba_source(header_path, h.encoding) as source:
+                    header = source.read()
                 snap = replace(snap, header=normalize(header))
             result[name] = snap
         return result

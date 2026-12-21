@@ -10,6 +10,7 @@ authors = [{ name = "Markus Killer", email = "m.killer@langui.ch" }]
 readme = "README.md"
 requires-python = ">=3.11"
 license = "BSD-3-Clause"
+license-files = ["LICENSE"]
 keywords = ["vba", "word", "office", "automation", "macro"]
 classifiers = [
     "Development Status :: 4 - Beta",

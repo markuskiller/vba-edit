@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
+import tempfile
 
 from tests.test_bidirectional import Component, session, source
 from tests.test_export_close import FakeApp, FakeDocument, FakePresentations, attach
@@ -185,6 +186,17 @@ def test_excluded_userform_does_not_block_headerless_export(tmp_path):
 
 
 @pytest.mark.parametrize("keep_open", [True, False])
+def test_empty_project_creates_resolved_watch_directory(tmp_path, keep_open):
+    (tmp_path / "Deck.pptm").touch()
+    handler = PowerPointVBAHandler(doc_path=str(tmp_path / "Deck.pptm"), vba_dir=str(tmp_path / "{file.vbaproject}"))
+    handler.doc = Mock(FullName=str(handler.doc_path), VBProject=Mock(Name="DeckCode"))
+    handler.doc.VBProject.VBComponents.Count = 0
+    handler.app = Mock()
+    handler.export_vba(overwrite=False, keep_open=keep_open)
+    assert (tmp_path / "DeckCode").is_dir()
+
+
+@pytest.mark.parametrize("keep_open", [True, False])
 def test_export_with_no_components_respects_keep_open(tmp_path, keep_open):
     handler = make_handler(tmp_path)
     document = Mock(FullName=str(handler.doc_path), VBProject=_project())
@@ -194,7 +206,7 @@ def test_export_with_no_components_respects_keep_open(tmp_path, keep_open):
 
 
 @pytest.mark.parametrize("warning", ["existing_files", "header_mode_changed"])
-def test_export_warning_closes_our_document_and_retry_reopens_it(tmp_path, warning):
+def test_export_warning_keeps_our_document_until_confirmed(tmp_path, warning):
     handler = make_handler(tmp_path)
     source_file = handler.vba_dir / "Module1.bas"
     if warning == "existing_files":
@@ -208,7 +220,7 @@ def test_export_warning_closes_our_document_and_retry_reopens_it(tmp_path, warni
     app.Workbooks.Open.side_effect = [first, second]
 
     def confirm(*args, **kwargs):
-        first.Close.assert_called_once_with(SaveChanges=False)
+        first.Close.assert_not_called()
         if warning == "existing_files":
             assert source_file.read_text() == "old"
         else:
@@ -221,7 +233,9 @@ def test_export_warning_closes_our_document_and_retry_reopens_it(tmp_path, warni
     ):
         handle_export_with_warnings(handler)
     prompt.assert_called_once()
-    second.Close.assert_called_once_with(SaveChanges=False)
+    app.Workbooks.Open.assert_called_once()
+    first.Close.assert_called_once_with(SaveChanges=False)
+    second.Close.assert_not_called()
     app.Quit.assert_not_called()
     assert "Sub Example()" in source_file.read_text()
     assert not handler._check_header_mode_change()
@@ -285,11 +299,11 @@ def test_open_powerpoint_reports_visible_as_mso_true(tmp_path):
 def test_import_does_not_create_a_missing_project_directory(tmp_path):
     handler = make_handler(tmp_path)
     handler.vba_dir /= "{file.vbaproject}"
-    handler.doc = Mock(FullName=str(handler.doc_path), VBProject=_project())
+    doc = handler.doc = Mock(FullName=str(handler.doc_path), VBProject=_project())
     with pytest.raises(VBAError, match="Project"):
         handler.import_vba()
     assert not (tmp_path / "src" / "Project").exists()
-    handler.doc.Save.assert_not_called()
+    doc.Save.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -305,3 +319,39 @@ def test_module_filter_agrees_on_export_and_import(tmp_path, include, exclude, f
     selection = ModuleFilter(include, exclude)
     assert selection.allows_component(name, ".bas", folder if selection.needs_folder else "") is expected
     assert selection.allows_file(tmp_path / folder / f"{name}.bas", tmp_path) is expected
+
+
+def test_staging_cleanup_error_does_not_undo_a_completed_export(tmp_path, caplog):
+    handler = make_handler(tmp_path)
+    original = tempfile.TemporaryDirectory.cleanup
+
+    def blocked(directory):
+        assert not Path(directory.name).is_relative_to(handler.vba_dir)
+        original(directory)
+        raise PermissionError("locked by another program")
+
+    with (
+        patch.object(tempfile.TemporaryDirectory, "cleanup", blocked),
+        caplog.at_level("DEBUG", logger="vba_edit.office_vba"),
+    ):
+        handler._export_components([Component()], overwrite=True)
+    assert not handler._failed_exports
+    assert (handler.vba_dir / "Module1.bas").is_file()
+    assert "locked by another program" in caplog.text
+
+
+def test_missing_project_import_directory_closes_our_workbook(tmp_path):
+    handler = make_handler(tmp_path)
+    handler.vba_dir = tmp_path / "{file.vbaproject}"
+    project = Mock(Name="Missing")
+    doc = Mock(FullName=str(handler.doc_path), VBProject=project)
+    app = MagicMock(Visible=True)
+    app.Workbooks.Count = 0
+    app.Workbooks.Open.return_value = doc
+    with (
+        patch("vba_edit.office_vba.win32com.client.Dispatch", return_value=app),
+        pytest.raises(VBAError, match="directory"),
+    ):
+        handler.import_vba()
+    doc.Close.assert_called_once_with(SaveChanges=False)
+    assert not (tmp_path / "Missing").exists()

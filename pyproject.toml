@@ -10,7 +10,7 @@ authors = [{ name = "Markus Killer", email = "m.killer@langui.ch" }]
 readme = "README.md"
 requires-python = ">=3.11" # Minimum Python version (3.10 EOL Oct 2026)
 license = "BSD-3-Clause"
-license-files = ["LICENSE", "LICENSES/*.txt", "AUTHORS.md", "SECURITY.md", "SECURITY_VERIFICATION.md"]
+license-files = ["LICENSE", "LICENSES/*.txt"]
 keywords = ["vba", "excel", "word", "access", "powerpoint", "office", "automation", "macro", "vbe", "git"]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -54,6 +54,9 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 vba_edit = ["assets/*"]
+
+[tool.setuptools.data-files]
+"share/doc/vba-edit" = ["AUTHORS.md", "SECURITY.md", "SECURITY_VERIFICATION.md"]
 
 [project.scripts]
 word-vba = "vba_edit.word_vba:main"
@@ -119,7 +122,8 @@ ignore_missing_imports = true
 minversion = "7.0"
 addopts = "-ra -q --strict-markers --strict-config -m 'not integration and not gui'"
 testpaths = ["tests"]
-timeout = 30 # 30 seconds - increased for GitHub Actions reliability (was 5)
+pythonpath = ["src"]
+timeout = 30  # Unit tests only. tests/conftest.py disables hard exits for live Office fixtures.
 timeout_method = "thread"
 filterwarnings = [
     "error",
