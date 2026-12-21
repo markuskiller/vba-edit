@@ -353,3 +353,29 @@ def test_cleanup_releases_each_cached_instance_before_quitting_the_next(monkeypa
     del powerpoint
     helpers.cleanup_all_apps()
     assert released == [True]
+
+
+def test_runner_shutdown_waits_for_cached_office_pid(monkeypatch, tmp_path):
+    app = Mock()
+    app.Presentations.Count = 0
+    running = {82: "POWERPNT.EXE"}
+    monkeypatch.setattr(helpers, "_owned_pids", running.copy())
+    monkeypatch.setattr(helpers, "_app_instances", {"powerpoint": app})
+    monkeypatch.setattr(helpers, "_pid_log", tmp_path / "office-pids.log")
+    processes = Mock(side_effect=[running, {}])
+    monkeypatch.setattr(office_processes, "running_office_pids", processes)
+    monkeypatch.setattr(helpers.time, "sleep", Mock())
+
+    conftest.pytest_unconfigure(Mock())
+    app.Quit.assert_called_once_with()
+    assert processes.call_count == 2
+    assert not helpers._owned_pids and not helpers._app_instances
+    assert helpers._pid_log is None
+
+
+def test_unit_only_shutdown_does_not_touch_office(monkeypatch):
+    cleanup = Mock()
+    monkeypatch.setattr(helpers, "cleanup_all_apps", cleanup)
+    monkeypatch.setattr(helpers, "_pid_log", None)
+    conftest.pytest_unconfigure(Mock())
+    cleanup.assert_not_called()

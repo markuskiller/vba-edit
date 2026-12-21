@@ -165,9 +165,8 @@ def powerpoint_only(request):
 
 @pytest.fixture(scope="session", autouse=True)
 def live_office_session(request, tmp_path_factory):
-    """Write process IDs outside pytest capture and release cached apps at session teardown."""
+    """Write process IDs outside pytest capture for recovery during a live run."""
     if not any(item.get_closest_marker("integration") for item in request.session.items):
-        yield
         return
     from tests.cli import helpers
 
@@ -177,11 +176,19 @@ def live_office_session(request, tmp_path_factory):
     if reporter:
         reporter.write_line(f"Office test PIDs will be recorded in {log}")
     helpers._pid_log = log
-    try:
-        yield
-    finally:
-        helpers.cleanup_all_apps()
-        helpers._pid_log = None
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_unconfigure(config):
+    # Cached applications belong to the runner. Shut them down after pytest
+    # has released the final test's arguments, reports and plugin resources.
+    from tests.cli import helpers
+
+    if helpers._pid_log is not None:
+        try:
+            helpers.cleanup_all_apps()
+        finally:
+            helpers._pid_log = None
 
 
 @pytest.fixture(autouse=True)

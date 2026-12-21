@@ -188,6 +188,7 @@ def cleanup_all_apps():
     """Quit cached test instances only when they have no open documents."""
     # Drop cycles with child COM proxies while their servers still accept calls.
     gc.collect()
+    closing = []
     while _app_instances:
         app_type, app = _app_instances.popitem()
         try:
@@ -197,6 +198,7 @@ def cleanup_all_apps():
                 empty = getattr(app, _COLLECTIONS[app_type]).Count == 0
             if empty:
                 app.Quit()
+                closing.extend(pid for pid, name in _owned_pids.items() if name == _PROCESS_NAMES[app_type])
             else:
                 if app_type != "powerpoint":
                     app.DisplayAlerts = True
@@ -208,6 +210,8 @@ def cleanup_all_apps():
         finally:
             # Release each proxy immediately, before quitting the next server.
             del app
+    for pid in closing:
+        _wait_for_exit(pid)
     _owned_pids.clear()
 
 
