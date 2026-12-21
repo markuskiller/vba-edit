@@ -27,6 +27,7 @@ Ein VBA-Projekt kann auf externe Bibliotheken wie Microsoft Scripting Runtime od
 
 ~~~{raw} html
 <p>Wie bei den anderen Befehlen kannst du das Dokument mit <code data-fixed="">-f FILE</code> angeben. Ist es bereits geöffnet, verwendet vba-edit es direkt und lässt es offen. Bei <code data-fixed="">export</code> und <code data-fixed="">import</code> gibst du die TOML-Datei mit <code data-fixed="">-r FILE</code> (<code data-fixed="">--refs-file</code>) an. Standardmässig liegt sie unter dem Namen <code data-fixed="">&lt;document&gt;_refs.toml</code> im selben Ordner wie das Dokument.</p>
+<p>Im aktiven Cloud-Dokument kannst du Verweise direkt auflisten, prüfen, hinzufügen und entfernen. Findet vba-edit die lokale Kopie nicht, gib beim Export und Import der Verweise den lokalen Pfad zur TOML-Datei mit <code data-fixed="">--refs-file</code> an.</p>
 ~~~
 
 ~~~{raw} html
@@ -101,7 +102,7 @@ minor = 0</pre>
 ~~~{raw} html
 <p>Beim Abgleich bleiben Standardverweise erhalten und vba-edit lehnt gefilterte Exporte ab. Diese beiden Schutzmassnahmen kannst du mit <code data-fixed="">--force-overwrite</code> oder mit <code data-fixed="">force_overwrite = true</code> unter <code data-fixed="">[references]</code> ausschalten. Die gleichnamige Einstellung unter <code data-fixed="">[general]</code> gilt nur für den Export der Quelldateien.</p>
 <p>Fehlt die Liste der Verweise, bricht der Abgleich ab. Eine Ausnahme sind leere Exporte mit den Metadaten von vba-edit. Für eine ausdrücklich leere Liste schreibst du <code data-fixed="">references = []</code> vor die erste Tabelle. Damit kannst du alle ungeschützten Verweise entfernen.</p>
-<p>Stimmt die GUID einer Bibliothek überein, die Version aber nicht, behält vba-edit die installierte Version und meldet beide Versionen. Weicht eine Version ab oder lässt sich ein Verweis nicht hinzufügen, bleiben die bereits hinzugefügten Verweise erhalten. Der Abgleich entfernt dann keine Verweise und endet mit Exitcode 1. Prüfe die Bibliotheken im VBA-Editor, bevor du den Abgleich wiederholst.</p>
+<p>Der normale Import überspringt eine vorhandene GUID unabhängig von der Version. Der Abgleich prüft vor jeder Änderung die gesamte Liste. Bei einer abweichenden Version meldet er beide Versionen, behält die installierte Bibliothek, entfernt keine Verweise und endet mit Exitcode 1. Mit <code data-fixed="">--force-overwrite</code> fährt er nach der Warnung mit dem Entfernen fort. Scheitert das Hinzufügen eines Verweises, entfernt der Abgleich auch dann keine Verweise und endet mit Exitcode 1. Bereits hinzugefügte Verweise bleiben erhalten.</p>
 ~~~
 
 (with-references)=

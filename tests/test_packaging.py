@@ -20,6 +20,7 @@ def test_readme_picture_sources_work_outside_the_repository():
     for url in sources:
         assert url.startswith("https://"), url
         if "/website/" in url:
+            assert re.search(r"/[0-9a-f]{40}/website/", url)
             assert (ROOT / "website" / url.split("/website/", 1)[1]).is_file(), url
 
 
@@ -34,7 +35,17 @@ def test_verification_guide_ships_with_security_policy():
     manifest = (ROOT / "MANIFEST.in").read_text(encoding="utf-8")
     assert "include SECURITY_VERIFICATION.md" in manifest.splitlines()
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    assert "SECURITY_VERIFICATION.md" in project["license-files"]
+    assert not any(name.endswith(".md") for name in project["license-files"])
+    assert "prune tests" in manifest.splitlines()
+    files = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]["data-files"]
+    assert {"AUTHORS.md", "SECURITY.md", "SECURITY_VERIFICATION.md"} <= set(files["share/doc/vba-edit"])
+
+
+def test_all_wrappers_ship_current_license():
+    for path in ROOT.glob("packages/*/pyproject.toml"):
+        project = tomllib.loads(path.read_text(encoding="utf-8"))["project"]
+        assert project["license-files"] == ["LICENSE"]
+        assert (path.parent / "LICENSE").read_text(encoding="utf-8") == (ROOT / "LICENSE").read_text(encoding="utf-8")
 
 
 @pytest.fixture

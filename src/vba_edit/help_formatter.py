@@ -44,7 +44,11 @@ def print_help_with_rich(text):
     import vba_edit.console as console_module
 
     if RICH_AVAILABLE and not console_module._colors_disabled:
-        # Use rich console to print (will render markup tags and apply highlighting)
+        from rich.markup import escape
+
+        # The usage block is literal argparse text. Only escape it for Rich.
+        usage, separator, rest = text.partition("\n\n")
+        text = escape(usage) + separator + rest
         # Note: highlight=True allows our custom highlighter to work on plain text portions
         console_module.console.print(text, end="", highlight=True, soft_wrap=True)
     else:
@@ -159,27 +163,6 @@ class EnhancedHelpFormatter(argparse.RawDescriptionHelpFormatter):
         if not self._should_use_colors() or not text:
             return text
         return f"[{style}]{text}[/{style}]"
-
-    def _format_usage(self, usage, actions, groups, prefix):
-        """Format usage string with optional colorization.
-
-        Args:
-            usage: Usage string
-            actions: List of actions
-            groups: List of groups
-            prefix: Prefix string (e.g., 'usage: ')
-
-        Returns:
-            Formatted usage string
-        """
-        result = super()._format_usage(usage, actions, groups, prefix)
-
-        # Argparse brackets are literal. Only the formatter's own styles are markup.
-        if self._should_use_colors():
-            from rich.markup import escape
-
-            return escape(result)
-        return result
 
     def start_section(self, heading):
         """Start a new section with custom heading formatting and optional colorization.

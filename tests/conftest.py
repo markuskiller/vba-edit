@@ -1,5 +1,8 @@
 """Pytest configuration file."""
 
+import logging
+import sys
+
 import pytest
 import win32com.client
 
@@ -10,14 +13,14 @@ def pytest_addoption(parser):
         action="store",
         default="all",
         help="Comma-separated list of apps to test (excel,word,access,powerpoint) or 'all' for all available apps. "
-        "Note: Access is excluded from 'all' by default due to interactive requirements.",
+        "Access integration tests require --include-access-interactive.",
     )
     parser.addoption(
         "--include-access-interactive",
         action="store_true",
         default=False,
         help="Include Access tests that require user interaction (clicking OK on Save As dialogs). "
-        "Without this flag, Access tests are skipped by default.",
+        "This flag does not affect unit tests.",
     )
 
 
@@ -40,42 +43,30 @@ def pytest_configure(config):
 
 def pytest_generate_tests(metafunc):
     """Dynamically parametrize vba_app based on command line options."""
-    if "vba_app" in metafunc.fixturenames:
-        # Import here to avoid circular import issues
-        from tests.cli.helpers import get_installed_apps
+    if "vba_app" not in metafunc.fixturenames:
+        return
+    from vba_edit.cli_common import OFFICE_CLI_CONFIGS
 
-        # Get selected apps from command line
-        apps_option = metafunc.config.getoption("--apps")
-        include_access_interactive = metafunc.config.getoption("--include-access-interactive")
-
-        if apps_option.lower() == "all":
-            # By default, exclude Access unless explicitly enabled via flag
-            if include_access_interactive:
-                selected_apps = ["excel", "word", "access", "powerpoint"]
-            else:
-                selected_apps = ["excel", "word", "powerpoint"]
-        else:
-            selected_apps = [app.strip().lower() for app in apps_option.split(",")]
-            valid_apps = ["excel", "word", "access", "powerpoint"]
-            invalid_apps = [app for app in selected_apps if app not in valid_apps]
-            if invalid_apps:
-                raise ValueError(f"Invalid apps: {invalid_apps}. Valid options: {valid_apps}")
-
-            # If Access is explicitly selected, require the interactive flag
-            if "access" in selected_apps and not include_access_interactive:
-                raise ValueError(
-                    "Access tests require user interaction. "
-                    "Please add --include-access-interactive flag to enable Access tests."
-                )
-
-        apps = get_installed_apps(selected_apps=selected_apps)
-        metafunc.parametrize("vba_app", apps, ids=lambda x: f"{x}-vba")
+    selected = metafunc.config.getoption("--apps").lower()
+    apps = list(OFFICE_CLI_CONFIGS) if selected == "all" else [app.strip() for app in selected.split(",")]
+    unknown = set(apps) - OFFICE_CLI_CONFIGS.keys()
+    if unknown:
+        raise pytest.UsageError(f"Invalid Office applications: {sorted(unknown)}")
+    if metafunc.definition.get_closest_marker("integration") and not metafunc.config.getoption(
+        "--include-access-interactive"
+    ):
+        apps = [app for app in apps if app != "access"]
+    metafunc.parametrize("vba_app", apps, ids=lambda x: f"{x}-vba")
 
 
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config, items):
     """Run the safety check after -m and -k deselection, independent of file names."""
-    if not config.option.collectonly and any(item.get_closest_marker("integration") for item in items):
+    live = [item for item in items if item.get_closest_marker("integration")]
+    for item in live:
+        # pytest-timeout's Windows thread backend calls os._exit, bypassing all Office teardown.
+        item.add_marker(pytest.mark.timeout(0), append=False)
+    if not config.option.collectonly and live:
         from tests.cli.helpers import check_office_apps_are_safe_to_use
 
         is_safe, message = check_office_apps_are_safe_to_use()
@@ -178,8 +169,31 @@ def block_live_office_in_unit_tests(request, monkeypatch):
     if request.node.get_closest_marker("integration"):
         return
 
+    from tests.cli import helpers
+
+    # In mixed runs, unit tests must not inspect or clean up cached live instances.
+    monkeypatch.setattr(helpers, "_app_instances", {})
+    monkeypatch.setattr(helpers, "_owned_pids", {})
+
     def unexpected_com(*args, **kwargs):
         pytest.fail("Mock win32com.client or mark the test as integration")
 
-    for method in ("GetActiveObject", "GetObject", "Dispatch", "DispatchEx"):
+    methods = ("GetActiveObject", "GetObject", "Dispatch", "DispatchEx")
+    factories = [getattr(win32com.client, method) for method in methods]
+    factories.append(win32com.client.gencache.EnsureDispatch)
+    for name, module in list(sys.modules.items()):
+        if name.startswith("vba_edit.") and module is not None:
+            for key, value in list(vars(module).items()):
+                if any(value is factory for factory in factories):
+                    monkeypatch.setattr(module, key, unexpected_com)
+    for method in methods:
         monkeypatch.setattr(win32com.client, method, unexpected_com)
+    monkeypatch.setattr(win32com.client.gencache, "EnsureDispatch", unexpected_com)
+
+
+@pytest.fixture
+def isolated_logging(monkeypatch):
+    """Keep setup_logging from replacing pytest's handlers for later tests."""
+    root = logging.getLogger()
+    monkeypatch.setattr(root, "handlers", [])
+    monkeypatch.setattr(root, "level", root.level)

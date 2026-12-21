@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import os
 import runpy
-import subprocess
 import sys
 import tomllib
 from unittest.mock import Mock, patch
@@ -348,8 +347,6 @@ xlwings = true
 [references]
 refs_file = 'refs.toml'
 force_overwrite = true
-[advanced]
-custom = { "test.key" = [15, 16], date = 2026-12-20 }
 """
     config_path = tmp_path / "config.toml"
     config_path.write_text(original, encoding="utf-8")
@@ -364,9 +361,9 @@ custom = { "test.key" = [15, 16], date = 2026-12-20 }
         assert tomllib.loads(config_path.read_text(encoding="utf-8")) == expected
 
         # Opening a second file must replace the retained options from the first.
-        config_path.write_text("[general]\n", encoding="utf-8")
+        config_path.write_text("[general]\nverbose = true\n", encoding="utf-8")
         form._load_config()
-        assert tomllib.loads(form._generate_toml()) == {"general": {}}
+        assert tomllib.loads(form._generate_toml()) == {"general": {"verbose": True}}
 
 
 def test_generator_rejects_invalid_config_before_updating_form(tmp_path, form):
@@ -380,15 +377,17 @@ def test_generator_rejects_invalid_config_before_updating_form(tmp_path, form):
         assert form._file_row.get() == "Original.docm"
 
 
-def test_generator_keeps_original_when_preview_is_invalid(tmp_path, form):
+@pytest.mark.parametrize("preview", ["[bad", "[general]\n", "[excel]\nfile = 'Book.xlsm'\n"])
+def test_generator_keeps_original_when_preview_is_invalid(tmp_path, form, preview):
     path = tmp_path / "config.toml"
-    path.write_text("[general]\n", encoding="utf-8")
-    form._generate_toml = Mock(return_value="[bad")
+    original = "[general]\nverbose = true\n"
+    path.write_text(original, encoding="utf-8")
+    form._generate_toml = Mock(return_value=preview)
     with patch("vba_edit.config_gen.filedialog") as dialogs, patch("vba_edit.config_gen.messagebox") as messages:
         dialogs.asksaveasfilename.return_value = str(path)
         form._save_config()
         messages.showerror.assert_called_once()
-        assert path.read_text(encoding="utf-8") == "[general]\n"
+        assert path.read_text(encoding="utf-8") == original
 
 
 def test_quoted_globs_allow_spaces_and_commas():
@@ -434,12 +433,10 @@ def test_missing_ttkbootstrap_prints_install_hint(capsys):
 @pytest.mark.parametrize("app_cmd", ["excel-vba", "word-vba", "access-vba", "powerpoint-vba"])
 def test_config_gen_help(app_cmd: str) -> None:
     """config-gen subcommand must be listed in --help output."""
-    result = subprocess.run(
-        [sys.executable, "-m", f"vba_edit.{app_cmd.replace('-', '_')}", "--help"],
-        capture_output=True,
-        text=True,
-        timeout=15,
-    )
+    from tests.cli.helpers import CLITester
+
+    result = CLITester(app_cmd).run(["--help"])
+    assert result.returncode == 0, result.stderr
     assert "config-gen" in result.stdout, f"'config-gen' not found in {app_cmd} --help"
 
 
@@ -461,20 +458,9 @@ def test_config_gen_app_creates_and_destroys() -> None:
     from vba_edit.config_gen import ConfigGenApp
 
     gui = ConfigGenApp(app="excel")
-    toml = gui._generate_toml()  # noqa: SLF001
-    assert "[general]" in toml
-    gui.destroy()
-
-
-@pytest.mark.gui
-@pytest.mark.skipif(_CI, reason="Skipped in CI (no interactive display)")
-def test_config_gen_app_generate_toml_via_gui() -> None:
-    """GUI form state correctly flows into TOML output through _generate_toml.
-
-    NOTE: Relies on the same single-window constraint — cannot run after
-    test_config_gen_app_creates_and_destroys in the same process.  Run this
-    file in isolation if you need both GUI tests: pytest tests/test_config_gen.py -m gui
-    """
-    pytest.skip(
-        "Requires isolated process — run with: pytest tests/test_config_gen.py::test_config_gen_app_generate_toml_via_gui"
-    )
+    try:
+        assert "[general]" in gui._generate_toml()
+        gui._bool_vars["verbose"].set(True)
+        assert tomllib.loads(gui._generate_toml())["general"]["verbose"] is True
+    finally:
+        gui.destroy()

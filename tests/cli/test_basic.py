@@ -12,6 +12,13 @@ class TestCLIBasic:
     """Basic tests for all Office VBA CLIs."""
 
     @pytest.mark.office
+    def test_color_spellings_are_equivalent(self, vba_app):
+        cli = CLITester(f"{vba_app}-vba")
+        us = cli.run(["check", "--no-color", "--help"])
+        uk = cli.run(["check", "--no-colour", "--help"])
+        assert us.returncode == uk.returncode == 0
+        assert us.stdout == uk.stdout and "[all]" in us.stdout and "\x1b" not in us.stdout
+
     def test_help(self, vba_app):
         """Test help text display."""
         cli = CLITester(f"{vba_app}-vba")

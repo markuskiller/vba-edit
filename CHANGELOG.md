@@ -13,29 +13,32 @@ This section covers all changes since [0.6.0](https://github.com/markuskiller/vb
 
 ### Changed
 
-- Commands now stop before opening a document if the TOML configuration contains misspelled sections, unknown keys or values of the wrong type. UTF-8 files with a byte order mark are accepted.
-- `references import --sync` requires a references list or a recognisable empty vba-edit export. Use `references = []` to explicitly request removal of all non-default references. Only the command line or `[references]` can authorise a forced sync.
+- With Rubberduck folders, a pattern without a slash matches only module and file names. In 0.6.0, `--include "Util*"` could also select every file in `Utils` during import or watching. Use `--include "Utils/*"` for that folder or `--exclude "Tests/*"` to skip a folder.
+- Ctrl+C during `export`, `import`, `references` or `check` now returns 130. In `edit` it ends the session normally. A declined interactive export still returns 0. A missing or declined non-interactive confirmation returns 1.
+- `check` returns 1 on failure. `check all` lists missing applications as skipped and returns 1 if none are installed or any installed application fails.
+- Commands now stop before opening a document if the TOML file is empty or contains unsupported sections, unknown keys or values of the wrong type. UTF-8 files with a byte order mark are accepted.
+- `references import --sync` requires a references list or a recognisable empty vba-edit export. Use `references = []` to explicitly request removal of all non-default references. Sync validates every entry before changing references. A version difference keeps the installed library, reports both versions and blocks removals with exit code 1. With `--force-overwrite` or `force_overwrite = true` under `[references]`, sync warns and proceeds. This also allows removals of default references and sync from filtered exports. A failed addition always prevents removals.
 - The English and German handbooks distinguish pre-release installs from TestPyPI and stable installs from PyPI. The verification guide explains SmartScreen warnings for unsigned executables, when to stop and how to verify a release. The security contact has been corrected.
 
 ### Fixed
 
 - Invalid encodings are rejected before export or editing. Source files are encoded before replacement so a failed conversion preserves the original. An explicit `--encoding` takes precedence over configured encoding detection.
-- Edit sessions recognise local paths with different capitalisation and keep tracking documents opened from a local path when Office returns a cloud URL. If an already-open cloud document cannot be matched safely, the command explains how to reopen it with `--file`.
-- Headerless modules retain code that resembles header metadata. Bidirectional editing supports non-ASCII VBA identifiers, preserves first-line indentation and writes the same CRLF line endings as one-way export.
-- Rubberduck folder filters select the same modules during export, import and watching. UserForm header requirements are checked before writing files.
-- A cancelled or failed export closes documents opened for that operation. A missing or declined non-interactive confirmation returns a failure status. An existing PowerPoint session stays open.
-- Reference imports recognise existing libraries by path and report version mismatches. Sync skips removals if an addition fails or a version differs. Empty exports now contain an explicit list.
+- Edit sessions recognise local paths with different capitalisation and keep tracking documents opened from a local path when Office returns a cloud URL. A later command can reuse an open file when OneDrive identifies the same local copy. Synced VBA folders prompt you to select **Always keep on this device**. Reference commands work on the active cloud document with an explicit local TOML path where needed.
+- Headerless modules retain code that resembles header metadata. Inline headers are recognised after a UTF-8 byte order mark or leading comments. Bidirectional editing supports non-ASCII VBA identifiers, preserves first-line indentation and writes the same CRLF line endings as one-way export.
+- UserForm header requirements are checked before writing files. Export reuses the open document during confirmation and reports successful writes even if temporary file cleanup is delayed.
+- A cancelled or failed export closes documents opened for that operation. An existing PowerPoint session stays open.
+- Reference imports recognise existing libraries by path. Plain import skips an existing GUID regardless of version. Empty exports now contain an explicit list.
 - Settings under `[references]` apply only to reference commands. These commands avoid unnecessary saves and release applications they started. `--with-references` resolves `{file.vbaproject}` before locating the references file.
-- Active-document placeholders resolve before directories and logs are created. Import rejects a missing source directory. Relative workbook paths work with `--xlwings`, and Config Generator correctly quotes paths containing apostrophes.
-- `check` reports failures through its exit status. Access detects multiple open databases. Office disconnects are recognised by error code across Windows languages.
+- Active-document placeholders resolve before directories and logs are created. Reference filenames also support placeholders. Editing an empty project creates its watch directory. Import rejects a missing source directory and closes a document it opened to resolve the project name. Relative workbook paths work with `--xlwings`, and Config Generator correctly quotes paths containing apostrophes.
+- Access detects multiple open databases. Office disconnects are recognised by error code across Windows languages.
 - `references` shows help when invoked alone and respects options before its subcommand. Help, console output and logs preserve literal brackets in options, paths and Windows errors. Word and PowerPoint examples use macro-enabled formats.
-- Corrected handbook guidance on xlwings, configuration and UserForm headers, and fixed image links in the package description.
+- Corrected handbook guidance on xlwings, configuration and UserForm headers, and pinned README images to a specific commit.
 
 ### Maintenance
 
 - Package and Windows binary builds share release checks. Manual wrapper recovery uses the published tag. Successive pre-releases can update the handbook branch, and handbook builds report GitHub verification failures.
-- Updated package build requirements, wrapper metadata and verification files. Binary builds require a project version and leave the licence file unchanged.
-- Unit tests no longer start Office. Integration tests check running applications before execution and limit cleanup to test documents and instances. Updated contributor instructions and regression coverage.
+- Aligned changelog links with release tags and shipped licence files in each wrapper. Source archives omit the incomplete test suite. The wheel ships security and author documents separately from licences. Binary builds require a project version and leave the licence file unchanged.
+- Unit tests no longer start Office. Integration tests check running applications before execution and limit cleanup to test documents and instances. CLI tests exercise the checkout across all four applications. Live Office tests no longer use a timeout that terminates the test runner before cleanup.
 - CI now checks release scripts, handbook commands and more Python files for formatting. Removed unused helpers.
 
 ## [0.6.0] - 2026-12-19

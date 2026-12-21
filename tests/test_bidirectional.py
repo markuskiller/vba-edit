@@ -25,6 +25,11 @@ from vba_edit.office_cli import OfficeVBACLI
 from vba_edit.office_vba import VBAComponentHandler
 
 
+@pytest.fixture(autouse=True)
+def scratch_session_locks(tmp_path, monkeypatch):
+    monkeypatch.setattr("vba_edit.bidirectional.tempfile.gettempdir", lambda: str(tmp_path))
+
+
 class Code:
     def __init__(self, body="Sub Example()\nEnd Sub"):
         self.body = body

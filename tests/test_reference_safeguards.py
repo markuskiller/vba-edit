@@ -152,3 +152,20 @@ def test_noop_reference_add_and_application_ownership(tmp_path, visible, count, 
     doc.Save.assert_not_called()
     doc.Close.assert_called_once()
     assert app.Quit.called is quit_app
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_forced_version_warning_allows_removals_and_success(tmp_path, caplog, force):
+    manager = manager_with_reference("", name="Lib", guid=GUID, major=3)
+    file = tmp_path / "refs.toml"
+    file.write_text(_serialize_references_to_toml([dict(name="Lib", guid=GUID, major=6, minor=0)]))
+    cli = OfficeVBACLI("excel")
+    args = cli.create_cli_parser().parse_args(
+        ["references", "import", "--sync"] + (["--force-overwrite"] if force else [])
+    )
+    with patch.object(manager, "_sync_remove_phase") as remove:
+        failed, changed = cli._dispatch_refs_import(manager, args, str(file))
+    assert failed == int(not force) and not changed
+    assert remove.called is force
+    assert "3.0" in caplog.text and "6.0" in caplog.text
+    manager.vb_project.References.AddFromGuid.assert_not_called()

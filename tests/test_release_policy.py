@@ -127,7 +127,9 @@ def test_stable_and_prerelease_are_distinct(gate):
 @pytest.fixture
 def checkout(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
-    Path("pyproject.toml").write_text('[project]\nversion = "0.6.1a1"\n')
+    Path("pyproject.toml").write_text(
+        '[project]\nversion = "0.6.1a1"\n[project.urls]\nChangelog="https://github.com/markuskiller/vba-edit/blob/v0.6.1a1/CHANGELOG.md"\n'
+    )
     monkeypatch.setenv("GITHUB_EVENT_PATH", "event.json")
     monkeypatch.setenv("GITHUB_REF_NAME", TAG)
     monkeypatch.setenv("GITHUB_REF", "refs/tags/" + TAG)
@@ -243,3 +245,43 @@ def test_dispatch_rejects_wrong_package_version(gate, checkout, monkeypatch):
     monkeypatch.setenv("RELEASE_VERSION", "0.6.0")
     with patch("subprocess.check_output", return_value=SHA), pytest.raises(SystemExit, match="version"):
         gate.main()
+
+
+def test_stale_core_changelog_blocks_release(gate, checkout, monkeypatch):
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "release")
+    Path("event.json").write_text(json.dumps({"action": "published", "release": release()}))
+    Path("pyproject.toml").write_text(
+        '[project]\nversion = "0.6.1a1"\n[project.urls]\nChangelog="https://github.com/markuskiller/vba-edit/blob/v0.6.0/CHANGELOG.md"\n'
+    )
+    with patch("subprocess.check_output", return_value=SHA), pytest.raises(SystemExit, match="Changelog"):
+        gate.main()
+
+
+@pytest.mark.parametrize("version", ["0.6.1", "0.6.1a2"])
+def test_sync_wrapper_version_pin_and_changelog(gate, tmp_path, version):
+    import tomllib
+
+    source = GITHUB.parent / "packages" / "excel-vba" / "pyproject.toml"
+    path = tmp_path / "pyproject.toml"
+    path.write_bytes(source.read_bytes())
+    gate.sync_wrapper(path, version)
+    metadata = tomllib.loads(path.read_text(encoding="utf-8"))["project"]
+    assert metadata["version"] == version
+    assert metadata["dependencies"] == [f"vba-edit=={version}"]
+    assert metadata["urls"]["Changelog"].endswith(f"/blob/v{version}/CHANGELOG.md")
+    assert "check_release.py --sync-wrappers" in publish_job("publish-satellites")
+    assert "../gate/.github/scripts/check_release.py --sync-wrappers" in publish_job("publish-satellites-manual")
+
+
+@pytest.mark.parametrize(
+    "ref,expected",
+    [("dev", "dev"), ("v0.6.1", "0.6.1"), ("prerelease", "0.6.1a1"), ("0.6.1.dev1", None), ("stable", None)],
+)
+def test_build_edition_requires_recognised_ref(ref, expected):
+    from website.handbook.edition import resolve_edition
+
+    if expected:
+        assert resolve_edition(ref, "0.6.1a1") == expected
+    else:
+        with pytest.raises(ValueError):
+            resolve_edition(ref, "0.6.1a1")

@@ -80,8 +80,34 @@ def check_handbook(ref, version, commit):
     check_tag_commit(tag, commit)
 
 
+def changelog_url(version):
+    return f"https://github.com/markuskiller/vba-edit/blob/v{version}/CHANGELOG.md"
+
+
+def sync_wrapper(path, version):
+    """Keep the entry point, exact core pin and metadata on the same release."""
+    content = path.read_text(encoding="utf-8")
+    content = re.sub(r'^version = "[^"]*"', f'version = "{version}"', content, flags=re.MULTILINE)
+    content = re.sub(r'"vba-edit(?:==[^"]+)?"', f'"vba-edit=={version}"', content)
+    content = re.sub(r'^Changelog = "[^"]*"', f'Changelog = "{changelog_url(version)}"', content, flags=re.MULTILINE)
+    project = tomllib.loads(content)["project"]
+    if project["version"] != version or f"vba-edit=={version}" not in project["dependencies"]:
+        raise ValueError(f"Could not synchronise {path}")
+    if project["urls"].get("Changelog") != changelog_url(version):
+        raise ValueError(f"Invalid Changelog URL in {path}")
+    path.write_text(content, encoding="utf-8")
+
+
 def main():
-    version = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    project = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]
+    version = project["version"]
+    if sys.argv[1:] == ["--sync-wrappers"]:
+        tag = os.environ.get("RELEASE_TAG") or os.environ["RELEASE_VERSION"]
+        if tag.removeprefix("v") != version or not re.fullmatch(PRERELEASE + "|" + STABLE, "v" + version):
+            sys.exit("Wrapper release and core version must agree")
+        for name in os.environ["SATELLITE_PKGS"].split():
+            sync_wrapper(Path("packages") / name / "pyproject.toml", version)
+        return
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     if sys.argv[1:] == ["--handbook"]:
         check_handbook(os.environ["READTHEDOCS_GIT_IDENTIFIER"], version, commit)
@@ -99,6 +125,8 @@ def main():
         sys.exit("Expected the exact release commit and tag")
     release = event["release"]
     check_release(release, tag, version, commit)
+    if project.get("urls", {}).get("Changelog") != changelog_url(version):
+        sys.exit(f"Changelog URL must reference tag {tag}")
     # Pin the decision once. Later jobs must still finish if the branch advances.
     branch = "dev" if release["prerelease"] else "main"
     if commit != remote_tip(branch):

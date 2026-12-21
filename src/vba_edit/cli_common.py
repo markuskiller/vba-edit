@@ -76,35 +76,33 @@ def handle_export_with_warnings(
         logger.info("--force-overwrite flag is set: skipping all confirmation prompts")
         interactive = False
 
+    # Own the document for the entire interaction, including a possible retry.
     try:
-        handler.export_vba(
-            save_metadata=save_metadata, overwrite=overwrite, interactive=interactive, keep_open=keep_open
-        )
-    except VBAExportWarning as warning_exc:
-        if warning_exc.warning_type == "existing_files":
-            file_count = warning_exc.context["file_count"]
-            warning(f"Found {file_count} existing VBA file(s) in the VBA directory.")
-            info("Continuing will overwrite these files with content from the document.")
-            if not confirm_action("Do you want to continue?", default=False, require_input=True):
-                info("Export cancelled by user.")
-                import sys
-
-                sys.exit(0)
-            # User confirmed, retry with interactive=False to skip further prompts
-            handler.export_vba(save_metadata=save_metadata, overwrite=True, interactive=False, keep_open=keep_open)
-
-        elif warning_exc.warning_type == "header_mode_changed":
-            old_mode = warning_exc.context["old_mode"]
-            new_mode = warning_exc.context["new_mode"]
-            warning(f"Header storage mode has changed from {old_mode} to {new_mode}.")
-            info("Continuing will re-export all forms and clean up old .header files if needed.")
-            if not confirm_action("Do you want to continue?", default=True, require_input=True):
-                info("Export cancelled by user.")
-                import sys
-
-                sys.exit(0)
-            # User confirmed, retry with overwrite=True and interactive=False
-            handler.export_vba(save_metadata=save_metadata, overwrite=True, interactive=False, keep_open=keep_open)
+        try:
+            handler.export_vba(
+                save_metadata=save_metadata, overwrite=overwrite, interactive=interactive, keep_open=True
+            )
+            return
+        except VBAExportWarning as prompt:
+            if prompt.warning_type == "existing_files":
+                warning(f"Found {prompt.context['file_count']} existing VBA file(s) in the VBA directory.")
+                info("Continuing will overwrite these files with content from the document.")
+                default = False
+            elif prompt.warning_type == "header_mode_changed":
+                warning(
+                    f"Header storage mode has changed from {prompt.context['old_mode']} to {prompt.context['new_mode']}."
+                )
+                info("Continuing will re-export all forms and clean up old .header files if needed.")
+                default = True
+            else:
+                raise
+        if not confirm_action("Do you want to continue?", default=default, require_input=True):
+            info("Export cancelled by user.")
+            raise SystemExit(0)
+        handler.export_vba(save_metadata=save_metadata, overwrite=True, interactive=False, keep_open=True)
+    finally:
+        if not keep_open:
+            handler.close_document()
 
 
 # TOML configuration section constants
@@ -164,6 +162,12 @@ CONFIG_KEY_PLACEHOLDERS: Dict[str, tuple[str, ...]] = {
         PLACEHOLDER_FILE_PATH,
         PLACEHOLDER_CONFIG_PATH,
         PLACEHOLDER_FILE_VBAPROJECT,
+    ),
+    CONFIG_KEY_REFS_FILE: (
+        PLACEHOLDER_FILE_NAME,
+        PLACEHOLDER_FILE_FULLNAME,
+        PLACEHOLDER_FILE_PATH,
+        PLACEHOLDER_CONFIG_PATH,
     ),
     CONFIG_KEY_LOGFILE: (
         PLACEHOLDER_FILE_NAME,
@@ -306,7 +310,7 @@ def resolve_all_placeholders(
     placeholders = get_placeholder_values(config_file_path, file_path or active_file)
 
     # Resolve placeholders only in arguments that support them
-    placeholder_enabled_args = {CONFIG_KEY_VBA_DIRECTORY, CONFIG_KEY_LOGFILE}
+    placeholder_enabled_args = {CONFIG_KEY_VBA_DIRECTORY, CONFIG_KEY_LOGFILE, CONFIG_KEY_REFS_FILE}
     for key, value in args_dict.items():
         if key in placeholder_enabled_args and isinstance(value, str):
             args_dict[key] = resolve_placeholders_in_value(value, placeholders)
@@ -376,45 +380,6 @@ def load_config_file(config_path: str) -> Dict[str, Any]:
     except Exception as e:
         # Raise a clear message explaining how to write Windows paths in TOML
         raise ValueError(_enhance_toml_error_message(config_path, text, e)) from e
-
-
-def _get_cli_explicit_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> set:
-    """Determine which argument dest names were explicitly passed on the command line.
-
-    Compares parsed arg values against parser defaults to identify which were
-    explicitly set by the user. This is more robust than checking for None,
-    which fails for store_true arguments with explicit defaults.
-
-    Args:
-        parser: The argument parser used to parse args
-        args: The parsed arguments namespace
-
-    Returns:
-        Set of dest names that were explicitly provided on the CLI
-    """
-    explicit = set()
-    # parse_args([]) triggers an error message on parsers that require a
-    # subcommand.  Redirect stderr to suppress the spurious output and
-    # re-raise so the caller can fall back to the is-None check.
-    import io
-    import sys as _sys
-
-    _stderr = _sys.stderr
-    try:
-        _sys.stderr = io.StringIO()
-        defaults = parser.parse_args([])  # Parse with no args to get pure defaults
-    except SystemExit:
-        _sys.stderr = _stderr
-        raise
-    finally:
-        _sys.stderr = _stderr
-    for key, value in vars(args).items():
-        if key.startswith("_"):
-            continue
-        default_value = getattr(defaults, key, None)
-        if value != default_value:
-            explicit.add(key)
-    return explicit
 
 
 def merge_config_with_args(
@@ -686,9 +651,9 @@ def add_filter_arguments(parser: argparse.ArgumentParser) -> None:
     """Add module include/exclude filter arguments to a parser.
 
     Available on edit, export and import. Patterns are shell-style globs matched
-    case-insensitively against the module name (``Module1``), the file name
-    (``Module1.bas``) and the path relative to --vba-directory
-    (``Utils/Module1.bas`` with --rubberduck-folders). See GitHub issue #77.
+    case-insensitively against the module name or the file name.
+    Patterns containing a slash match only the path relative to --vba-directory
+    (for example, Utils/*.bas with --rubberduck-folders). See GitHub issue #77.
 
     Args:
         parser: The argument parser to add arguments to
@@ -804,7 +769,9 @@ def add_excel_specific_arguments(parser: argparse.ArgumentParser) -> None:
 def validate_encoding(value: str) -> str:
     """Reject unknown names and binary transforms before touching the file system."""
     try:
-        codecs.lookup(value)
+        codec = codecs.lookup(value)
+        if codec.name in {"idna", "punycode", "unicode-escape", "raw-unicode-escape"}:
+            raise ValueError("Transforming codec")
         "".encode(value)
     except (TypeError, LookupError, ValueError) as exc:
         raise argparse.ArgumentTypeError(f"Invalid text encoding: {value!r}") from exc
@@ -1199,10 +1166,11 @@ Examples:
 Adds references defined in a TOML file to the {ft}.
 Handles duplicate detection, missing files, and invalid GUIDs.
 
-Use --sync to make the document match the TOML file exactly:
-adds missing references AND removes references not listed in the file.
-Default references (VBA, host app, stdole) are protected unless
---force-overwrite is also specified.
+Use --sync to add missing references and remove unlisted ones.
+Version differences keep the installed version and block removals.
+With --force-overwrite, sync warns and continues. This also allows
+filtered exports and removing default references. A failed addition
+always prevents removals.
 
 Examples:
   {ep} references import -r refs.toml              # Add references (safe, additive)

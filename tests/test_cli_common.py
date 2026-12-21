@@ -60,7 +60,7 @@ class TestHandleExportWithWarnings:
 
         # Should call export_vba once
         mock_handler.export_vba.assert_called_once_with(
-            save_metadata=True, overwrite=True, interactive=True, keep_open=False
+            save_metadata=True, overwrite=True, interactive=True, keep_open=True
         )
 
     def test_existing_files_warning_user_confirms(self):
@@ -154,9 +154,9 @@ class TestHandleExportWithWarnings:
         # confirm_action should never be called
         mock_confirm.assert_not_called()
 
-        # export_vba should be called with interactive=False and keep_open=False
+        # The helper owns final cleanup.
         mock_handler.export_vba.assert_called_once_with(
-            save_metadata=True, overwrite=True, interactive=False, keep_open=False
+            save_metadata=True, overwrite=True, interactive=False, keep_open=True
         )
 
     def test_force_overwrite_logs_usage(self):
@@ -191,28 +191,13 @@ class TestHandleExportWithWarnings:
         call_kwargs = mock_handler.export_vba.call_args[1]
         assert call_kwargs["interactive"] is False
 
-    def test_unknown_warning_type_ignored(self):
-        """Test that unknown warning types are ignored (function completes successfully)."""
-        mock_handler = Mock()
-
-        # Unknown warning type raised once, then succeeds
-        warning = VBAExportWarning("unknown_type", {"data": "test"})
-        mock_handler.export_vba = Mock(side_effect=[warning, None])
-
-        # Should not raise an exception - unknown warnings are silently ignored
-        # and the function completes (though it doesn't retry like known types)
-        try:
-            handle_export_with_warnings(
-                mock_handler, save_metadata=False, overwrite=True, interactive=True, force_overwrite=False
-            )
-            # If we get here without exception, the warning was caught and ignored
-            # This is acceptable behavior - only call once since no retry happens
-        except VBAExportWarning:
-            # This would be unexpected - warning should be caught
-            pytest.fail("Unknown warning type should be caught by except handler")
-
-        # Should only call export_vba once (no retry for unknown types)
-        assert mock_handler.export_vba.call_count == 1
+    def test_unknown_warning_type_does_not_claim_success(self):
+        handler = Mock()
+        handler.export_vba.side_effect = VBAExportWarning("unknown_type", {})
+        with pytest.raises(VBAExportWarning):
+            handle_export_with_warnings(handler)
+        handler.export_vba.assert_called_once()
+        handler.close_document.assert_called_once()
 
     def test_output_messages_for_existing_files(self, capsys):
         """Test that appropriate messages are printed for existing_files warning."""

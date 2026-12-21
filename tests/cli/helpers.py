@@ -3,8 +3,8 @@
 import atexit
 import os
 import subprocess
+import sys
 import time
-from functools import cache
 from pathlib import Path
 from typing import List, Optional
 
@@ -14,18 +14,17 @@ import win32com.client
 
 from tests import office_processes
 from vba_edit.exceptions import VBAError
-from vba_edit.office_vba import OFFICE_MACRO_EXTENSIONS, SUPPORTED_APPS
+from vba_edit.office_vba import OFFICE_MACRO_EXTENSIONS
 
 # Global application instances
 _app_instances = {}
+_owned_pids = {}
+_PROCESS_NAMES = {"excel": "EXCEL.EXE", "word": "WINWORD.EXE", "powerpoint": "POWERPNT.EXE", "access": "MSACCESS.EXE"}
 _initialized = False
 
 
 def check_office_apps_are_safe_to_use():
     """Check for running Office applications without touching their COM objects."""
-    if os.environ.get("PYTEST_ALLOW_OFFICE_FORCE_QUIT") == "1":
-        return True, "Safety check overridden by PYTEST_ALLOW_OFFICE_FORCE_QUIT=1"
-
     try:
         running = office_processes.running_office_pids()
     except Exception as exc:
@@ -35,6 +34,23 @@ def check_office_apps_are_safe_to_use():
         apps = ", ".join(sorted(set(running.values())))
         return False, f"Office is running ({apps}). Save your work and close all Office windows first."
     return True, "Office applications are closed."
+
+
+def _check_session_ownership(allowed_document=None):
+    """Recheck for unrelated applications and documents before automated operations."""
+    running = office_processes.running_office_pids()
+    unexpected = [name for pid, name in running.items() if _owned_pids.get(pid) != name]
+    if unexpected:
+        pytest.fail(f"Unexpected Office process during integration run: {', '.join(unexpected)}")
+    for kind, instance in _app_instances.items():
+        if kind == "access":
+            database = instance.CurrentDb()
+            names = [database.Name] if database else []
+        else:
+            names = [doc.FullName for doc in getattr(instance, _COLLECTIONS[kind])]
+        if any(allowed_document is None or Path(name) != allowed_document for name in names):
+            pytest.fail(f"Unexpected document in the {kind} test instance. Save your work and close Office.")
+    return running
 
 
 def get_or_create_app(app_name: str):
@@ -47,6 +63,7 @@ def get_or_create_app(app_name: str):
         _initialized = True
 
     app_type = app_name.lower()
+    before = _check_session_ownership()
 
     # Check if we have a cached instance
     if app_type in _app_instances:
@@ -77,10 +94,18 @@ def get_or_create_app(app_name: str):
         # Wait for application to be ready
         _wait_for_app_ready(app, app_type)
 
-        # Configure application
-        _configure_app(app, app_type)
-
+        # DispatchEx can reuse a running PowerPoint. Check again before setting
+        # any application properties, and never claim a process present beforehand.
+        current = office_processes.running_office_pids()
+        new = {pid: name for pid, name in current.items() if pid not in before}
+        if list(new.values()) != [_PROCESS_NAMES[app_type]]:
+            pytest.fail(f"Cannot identify a new private {app_type} instance")
+        if app_type != "access" and getattr(app, _COLLECTIONS[app_type]).Count:
+            pytest.fail(f"An unexpected document is open in {app_type}")
+        print(f"Private {app_type} test PID {next(iter(new))}", flush=True)
+        _owned_pids.update(new)
         _app_instances[app_type] = app
+        _configure_app(app, app_type)
         print(f"{app_type.title()} instance ready for testing")
 
     except Exception as e:
@@ -111,10 +136,10 @@ def _configure_app(app, app_type):
     config_attempts = 3
 
     # Common properties to set
-    properties = [
-        ("DisplayAlerts", False),
-        ("Visible", True),  # Keep visible for debugging
-    ]
+    properties = [("Visible", True)]
+    # PowerPoint is shared across the desktop session. Keep its alerts enabled.
+    if app_type != "powerpoint":
+        properties.append(("DisplayAlerts", False))
 
     # App-specific properties
     if app_type == "excel":
@@ -160,13 +185,15 @@ def cleanup_all_apps():
             if empty:
                 app.Quit()
             else:
-                app.DisplayAlerts = True
+                if app_type != "powerpoint":
+                    app.DisplayAlerts = True
                 if app_type == "excel":
                     app.EnableEvents = True
                 print(f"Leaving {app_type} open because it still has documents")
         except Exception as e:
             print(f"Warning: Could not quit {app_type}: {e}")
     _app_instances.clear()
+    _owned_pids.clear()
 
 
 def _close_test_document(app, app_type, path):
@@ -331,8 +358,10 @@ def temp_office_doc(tmp_path, vba_app, request):
         pass  # Document is created and saved, will be closed on __exit__
 
     # Now yield the path to the closed document
-    yield doc_path
-    _close_test_document(_app_instances[vba_app], vba_app, doc_path)
+    try:
+        yield doc_path
+    finally:
+        _close_test_document(_app_instances[vba_app], vba_app, doc_path)
 
 
 class CLITester:
@@ -357,13 +386,21 @@ class CLITester:
         Returns:
             CompletedProcess instance with command results
         """
-        cmd = [self.command] + args
+        cmd = [sys.executable, "-m", f"vba_edit.{self.app_name}_vba", *args]
+        env = os.environ.copy()
+        env["PYTHONPATH"] = str(Path(__file__).resolve().parents[2] / "src")
+        if self.app_name in _app_instances and not {"-h", "--help"}.intersection(args):
+            target = next(
+                (Path(args[i + 1]).resolve() for i, arg in enumerate(args[:-1]) if arg in ("-f", "--file")), None
+            )
+            _check_session_ownership(target)
         return subprocess.run(
             cmd,
             input=input_text,
             capture_output=True,
             text=True,
-            timeout=10,  # 10 second timeout to prevent CI/CD hangs
+            env=env,
+            timeout=120 if self.app_name in _app_instances else 10,
         )
 
     def assert_success(self, args: List[str], expected_output: Optional[str] = None) -> None:
@@ -390,29 +427,3 @@ class CLITester:
         assert result.returncode != 0, "Command should have failed"
         full_output = result.stdout + result.stderr
         assert expected_error in full_output, f"Expected error '{expected_error}' not found in output"
-
-
-def get_installed_apps(selected_apps=None) -> List[str]:
-    """Get list of supported apps that are installed."""
-    if selected_apps is None:
-        selected_apps = ["excel", "word", "access"]
-
-    return [app for app in selected_apps if app in SUPPORTED_APPS and _check_app_available(app)]
-
-
-@cache
-def _check_app_available(app_name: str) -> bool:
-    """Check if an Office app is available without using COM.
-
-    Args:
-        app_name: Name of Office application to check
-
-    Returns:
-        True if app is available, False otherwise
-    """
-    try:
-        cmd = [f"{app_name}-vba", "--help"]
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
-        return result.returncode == 0
-    except Exception:
-        return False

@@ -1012,7 +1012,7 @@ class ReferenceManager:
         Args:
             input_file: Path to input TOML file.
             force_overwrite: If True, remove default references and allow
-                syncing from filtered exports.
+                syncing from filtered exports, and proceed after version warnings.
 
         Returns:
             Counts of added, skipped, removed, protected, failed and version_mismatches.
@@ -1060,7 +1060,7 @@ class ReferenceManager:
             toml_guids, toml_names, toml_paths = self._sync_add_phase(toml_refs, stats)
 
             # Keep the old libraries if their replacements could not be installed.
-            if stats["failed"] or stats["version_mismatches"]:
+            if stats["failed"] or (stats["version_mismatches"] and not force_overwrite):
                 logger.warning("Skipped removals because some requested references could not be matched or added.")
             else:
                 self._sync_remove_phase(toml_guids, toml_names, toml_paths, force_overwrite, stats)

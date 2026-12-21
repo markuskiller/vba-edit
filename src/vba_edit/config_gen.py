@@ -636,6 +636,13 @@ class ConfigGenApp(_Window):  # type: ignore[misc]
         self.preview_text.insert("1.0", toml_text)
         self.preview_text.configure(state="disabled")
 
+    def _validate_config(self, config: dict) -> None:
+        """Apply the CLI's rules before replacing either the form or the file."""
+        from vba_edit.office_cli import OfficeVBACLI
+
+        cli = OfficeVBACLI(self.app or "excel")
+        cli._validate_config(cli.create_cli_parser(), config)
+
     def _save_config(self) -> None:
         path = filedialog.asksaveasfilename(
             defaultextension=".toml",
@@ -647,7 +654,7 @@ class ConfigGenApp(_Window):  # type: ignore[misc]
             return
         try:
             text = self._generate_toml()
-            tomllib.loads(text)  # Validate before overwriting an existing config.
+            self._validate_config(tomllib.loads(text))
             Path(path).write_text(text, encoding="utf-8")
             messagebox.showinfo("Saved", f"Configuration saved to:\n{path}")
         except (OSError, ValueError) as exc:
@@ -663,12 +670,9 @@ class ConfigGenApp(_Window):  # type: ignore[misc]
             return
         try:
             from vba_edit.cli_common import load_config_file
-            from vba_edit.office_cli import OfficeVBACLI
 
             config = load_config_file(path)
-            # Any app can open a shared config. Match the CLI before converting values to Tk variables.
-            cli = OfficeVBACLI(self.app or "excel")
-            cli._validate_config(cli.create_cli_parser(), config)
+            self._validate_config(config)
         except Exception as exc:
             messagebox.showerror("Load Error", f"Could not read config file:\n{exc}")
             return

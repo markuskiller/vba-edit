@@ -48,9 +48,19 @@ Never pipe pytest output. The maintainer wants to see progress as the tests run.
 Mock Office COM in unit tests. Mark live Office tests with `pytest.mark.integration`
 and interactive display tests with `pytest.mark.gui`. Both groups are deselected by default.
 Use a dedicated test environment for live Office tests. They can open applications and
-modify documents. Never automate Outlook on this machine.
+modify documents. Never automate Outlook or start a browser from a script on this machine.
+Get the maintainer's explicit approval for each live run. Close all Office documents first
+and keep unrelated documents closed throughout the run. The collection check and checks
+before automation cannot prevent another document opening in a shared instance.
+The unit-test thread timeout is disabled during live tests so teardown can run.
+If a run hangs, check for an Office prompt and interrupt the runner with Ctrl+C.
+If an instance remains, use Task Manager's Details tab to compare its PID with the test log.
+Save your work and close Office normally. If the instance is hidden and you cannot verify
+its documents, ask the maintainer for help. Never terminate Office processes in test cleanup.
 
 ## Version Control
+
+Obtain the maintainer’s approval before committing, pushing, tagging, publishing or creating a release.
 
 Currently, some developers are new to working with Git, Github and Copilot.
 When working on a feature, suggest which branch to use.
@@ -107,6 +117,7 @@ When updating CHANGELOG.md:
 - **Removed**: Features that were removed
 - **Fixed**: Bug fixes
 - **Security**: Security-related improvements
+- **Maintenance** covers release and packaging changes and test safety.
 
 ### Examples
 

@@ -83,24 +83,7 @@ jobs:
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
     - name: Sync satellite versions to release tag
-      run: |
-        python - <<'EOF'
-        import os
-        import re
-        from pathlib import Path
-
-        tag = os.environ["RELEASE_TAG"]
-        version = tag.lstrip("v")
-        constraint = f"vba-edit=={version}"
-
-        for pkg in os.environ["SATELLITE_PKGS"].split():
-            path = Path(f"packages/{pkg}/pyproject.toml")
-            content = path.read_text()
-            content = re.sub(r'^version = "[^"]*"', f'version = "{version}"', content, flags=re.MULTILINE)
-            content = re.sub(r'"vba-edit(?:==[^"]+)?"', f'"{constraint}"', content)
-            path.write_text(content)
-            print(f"Updated {pkg} to {version} with {constraint}")
-        EOF
+      run: python .github/scripts/check_release.py --sync-wrappers
 
     - name: Build satellite packages
       run: |
@@ -177,23 +160,7 @@ jobs:
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
     - name: Sync satellite versions to release version
-      run: |
-        python - <<'EOF'
-        import os
-        import re
-        from pathlib import Path
-
-        version = os.environ["RELEASE_VERSION"].lstrip("v")
-        constraint = f"vba-edit=={version}"
-
-        for pkg in os.environ["SATELLITE_PKGS"].split():
-            path = Path(f"packages/{pkg}/pyproject.toml")
-            content = path.read_text()
-            content = re.sub(r'^version = "[^"]*"', f'version = "{version}"', content, flags=re.MULTILINE)
-            content = re.sub(r'"vba-edit(?:==[^"]+)?"', f'"{constraint}"', content)
-            path.write_text(content)
-            print(f"Updated {pkg} to {version} with {constraint}")
-        EOF
+      run: python ../gate/.github/scripts/check_release.py --sync-wrappers
 
     - name: Build satellite packages
       run: |

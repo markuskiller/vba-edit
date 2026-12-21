@@ -5,3 +5,4 @@ include SECURITY_VERIFICATION.md
 include CHANGELOG.md
 recursive-include LICENSES *.txt
 recursive-include src/vba_edit/assets *.ico *.png
+prune tests

@@ -6,7 +6,7 @@ The executables have no Windows code signature. [Microsoft Defender SmartScreen]
 
 ## Check the build with GitHub CLI
 
-In PowerShell, open the download folder and run this command with the [GitHub CLI](https://cli.github.com/).
+Install the [GitHub CLI](https://cli.github.com/) (`gh`). If it asks you to sign in, run [`gh auth login`](https://cli.github.com/manual/gh_auth_login). In PowerShell, open the download folder and run the verification command.
 
 ```powershell
 gh attestation verify .\excel-vba.exe `
@@ -33,6 +33,8 @@ The release also includes `SBOM.txt` with dependency versions and the build comm
 **If either check fails**, leave the file unopened. Confirm that the release tag, filename and checksum list match your download.
 
 **If both checks pass and the only warning is an unknown publisher in SmartScreen**, proceed only if you trust the release and your organisation permits it.
+
+[Smart App Control](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions) can block unsigned executables it cannot assess. If Windows blocks the executable or your antivirus flags a verified download, you can use the [Python package from PyPI](https://pypi.org/project/vba-edit/) where your organisation permits it.
 
 Some antivirus engines on VirusTotal have flagged previous vba-edit releases. Bundling Python and vba-edit into one file with PyInstaller can trigger false positives.
 

@@ -1,4 +1,4 @@
-"""Tests for the cleanup that closes only the Office applications the tests started."""
+"""Tests for Office isolation, opt-in collection and document ownership."""
 
 import shlex
 from pathlib import Path
@@ -72,7 +72,7 @@ def test_only_selected_integration_items_require_office_check(monkeypatch):
 
 @pytest.mark.parametrize("process", ["EXCEL.EXE", "WINWORD.EXE", "POWERPNT.EXE", "MSACCESS.EXE"])
 def test_blocks_integration_with_running_office(monkeypatch, process):
-    monkeypatch.delenv("PYTEST_ALLOW_OFFICE_FORCE_QUIT", raising=False)
+    monkeypatch.setenv("PYTEST_ALLOW_OFFICE_FORCE_QUIT", "1")
     monkeypatch.setattr(office_processes, "running_office_pids", lambda: {123: process})
     safe, message = helpers.check_office_apps_are_safe_to_use()
     assert not safe
@@ -80,7 +80,7 @@ def test_blocks_integration_with_running_office(monkeypatch, process):
 
 
 def test_blocks_integration_when_processes_cannot_be_listed(monkeypatch):
-    monkeypatch.delenv("PYTEST_ALLOW_OFFICE_FORCE_QUIT", raising=False)
+    monkeypatch.setenv("PYTEST_ALLOW_OFFICE_FORCE_QUIT", "1")
     monkeypatch.setattr(office_processes, "running_office_pids", Mock(side_effect=OSError("enumeration failed")))
     safe, message = helpers.check_office_apps_are_safe_to_use()
     assert not safe
@@ -115,6 +115,7 @@ def test_cleanup_leaves_unrelated_documents_alone(monkeypatch):
     app.Workbooks.Count = 1
     # Prevent a loop even if cleanup tries to close every workbook.
     app.Workbooks.return_value.Close.side_effect = RuntimeError("unexpected close")
+    monkeypatch.setattr(helpers, "_owned_pids", {})
     monkeypatch.setattr(helpers, "_app_instances", {"excel": app})
     helpers.cleanup_all_apps()
     app.Workbooks.assert_not_called()
@@ -144,6 +145,7 @@ def test_cli_fixture_leaves_another_access_database_open(tmp_path):
 def test_cli_cleanup_quits_only_cached_empty_instances(monkeypatch):
     excel = Mock()
     excel.Workbooks.Count = 0
+    monkeypatch.setattr(helpers, "_owned_pids", {})
     monkeypatch.setattr(helpers, "_app_instances", {"excel": excel})
     monkeypatch.setattr(office_processes, "running_office_pids", Mock(side_effect=AssertionError("No PID sweeps")))
     helpers.cleanup_all_apps()
@@ -166,4 +168,73 @@ def test_private_access_keeps_macro_security():
     app = Mock(AutomationSecurity=3)
     helpers._configure_app(app, "access")
     assert app.AutomationSecurity == 3
-    assert not helpers._app_instances
+
+
+def test_cli_uses_checkout_when_console_scripts_are_missing(monkeypatch):
+    import sys
+
+    monkeypatch.setenv("PATH", "")
+    run = Mock()
+    monkeypatch.setattr(helpers.subprocess, "run", run)
+    helpers.CLITester("access-vba").run(["--help"])
+    assert run.call_args.args[0] == [sys.executable, "-m", "vba_edit.access_vba", "--help"]
+    assert Path(run.call_args.kwargs["env"]["PYTHONPATH"].split(";")[0]) == Path(__file__).resolve().parents[1] / "src"
+
+
+def test_default_cli_unit_matrix_includes_access():
+    metafunc = Mock(fixturenames=["vba_app"])
+    metafunc.config.getoption.side_effect = {"--apps": "all", "--include-access-interactive": False}.get
+    metafunc.definition.get_closest_marker.return_value = None
+    conftest.pytest_generate_tests(metafunc)
+    assert set(metafunc.parametrize.call_args.args[1]) == {"excel", "word", "powerpoint", "access"}
+
+
+def test_live_tests_disable_abrupt_thread_timeout(monkeypatch):
+    monkeypatch.setattr(helpers, "check_office_apps_are_safe_to_use", lambda: (True, ""))
+    config = Mock()
+    config.option.collectonly = False
+    config.getoption.return_value = "all"
+    item = Mock()
+    item.get_closest_marker.side_effect = lambda name: name == "integration"
+    conftest.pytest_collection_modifyitems(config, [item])
+    item.add_marker.assert_called_once_with(pytest.mark.timeout(0), append=False)
+
+
+def test_unit_com_guard_covers_aliases_and_gencache():
+    for method in (
+        win32com.client.Dispatch,
+        win32com.client.DispatchEx,
+        win32com.client.GetObject,
+        win32com.client.GetActiveObject,
+        win32com.client.gencache.EnsureDispatch,
+    ):
+        # Check the guard's identity before calling it. Never call a real factory.
+        assert method.__name__ == "unexpected_com"
+        with pytest.raises(pytest.fail.Exception, match="Mock win32com"):
+            method("NoSuch.Application")
+
+
+def test_live_cli_stops_if_another_process_appears(monkeypatch):
+    monkeypatch.setattr(office_processes, "running_office_pids", lambda: {101: "POWERPNT.EXE"})
+    monkeypatch.setattr(helpers, "_app_instances", {})
+    with pytest.raises(pytest.fail.Exception, match="POWERPNT"):
+        helpers.get_or_create_app("powerpoint")
+
+
+def test_powerpoint_keeps_display_alerts():
+    app = Mock(DisplayAlerts=2)
+    helpers._configure_app(app, "powerpoint")
+    assert app.DisplayAlerts == 2
+
+
+def test_cli_stops_if_unrelated_document_enters_a_test_instance(monkeypatch, tmp_path):
+    app = Mock(Workbooks=[Mock(FullName=str(tmp_path / "personal.xlsm"))])
+    monkeypatch.setattr(helpers, "_app_instances", {"excel": app})
+    monkeypatch.setattr(helpers, "_owned_pids", {50: "EXCEL.EXE"})
+    monkeypatch.setattr(office_processes, "running_office_pids", lambda: {50: "EXCEL.EXE"})
+    execute = Mock()
+    monkeypatch.setattr(helpers.subprocess, "run", execute)
+    with pytest.raises(pytest.fail.Exception, match="Unexpected document"):
+        helpers.CLITester("excel-vba").run(["export", "-f", str(tmp_path / "test.xlsm")])
+    execute.assert_not_called()
+    app.Quit.assert_not_called()

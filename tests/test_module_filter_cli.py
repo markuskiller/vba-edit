@@ -9,7 +9,6 @@ from unittest.mock import Mock, patch
 from vba_edit.cli_common import (
     CONFIG_KEY_FILE,
     CONFIG_SECTION_GENERAL,
-    _get_cli_explicit_args,
     add_filter_arguments,
     merge_config_with_args,
 )
@@ -45,7 +44,7 @@ class TestFilterArguments:
         parser = _make_filter_parser()
         args = parser.parse_args([])
         config = {CONFIG_SECTION_GENERAL: {"include": ["Module1", "Helpers_*"], "exclude": ["Vendor_*"]}}
-        result = merge_config_with_args(args, config, cli_explicit=_get_cli_explicit_args(parser, args))
+        result = merge_config_with_args(args, config)
         assert result.include == ["Module1", "Helpers_*"]
         assert result.exclude == ["Vendor_*"]
 
@@ -53,7 +52,7 @@ class TestFilterArguments:
         parser = _make_filter_parser()
         args = parser.parse_args(["--include", "OnlyThis"])
         config = {CONFIG_SECTION_GENERAL: {"include": ["Module1"], "exclude": ["Vendor_*"]}}
-        result = merge_config_with_args(args, config, cli_explicit=_get_cli_explicit_args(parser, args))
+        result = merge_config_with_args(args, config)
         assert result.include == ["OnlyThis"]
         assert result.exclude == ["Vendor_*"]  # not given on CLI -> taken from config
 
@@ -69,7 +68,7 @@ class TestFilterArguments:
         parser = _make_filter_parser()
         args = parser.parse_args([])
         config = {CONFIG_SECTION_GENERAL: {"include": "Module1"}}
-        result = merge_config_with_args(args, config, cli_explicit=_get_cli_explicit_args(parser, args))
+        result = merge_config_with_args(args, config)
         assert result.include == "Module1"  # ModuleFilter accepts a bare string
 
 

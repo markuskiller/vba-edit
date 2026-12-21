@@ -94,3 +94,24 @@ def test_access_with_an_open_database_is_tested_as_it_is(working_directory):
     app.CloseCurrentDatabase.assert_not_called()
     app.Quit.assert_not_called()
     assert check.test_file is None  # no scratch database was created
+
+
+@pytest.mark.parametrize(
+    "installed,failed,expected", [({"word"}, None, True), (set(), None, False), ({"excel", "access"}, "excel", False)]
+)
+def test_check_all_skips_only_missing_applications(monkeypatch, installed, failed, expected, caplog):
+    from vba_edit import utils
+
+    checked = []
+    monkeypatch.setattr(utils, "_registered_office_app", lambda app: app.app_name in installed)
+
+    def check(app):
+        checked.append(app.app_name)
+        return app.app_name != failed
+
+    monkeypatch.setattr(utils, "check_office_app", check)
+    with caplog.at_level("INFO"):
+        assert utils.check_vba_trust_access() is expected
+    assert set(checked) == installed
+    assert "PowerPoint" in caplog.text and "skipped" in caplog.text
+    assert utils.check_vba_trust_access("word") is ("word" != failed)

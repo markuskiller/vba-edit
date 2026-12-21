@@ -13,6 +13,7 @@
 
 ~~~{raw} html
 <p>Mit <code data-fixed="">--rubberduck-folders</code> legt vba-edit die entsprechenden Verzeichnisse an. Punkte trennen die Ordnerebenen. Das Modul aus dem Beispiel landet also im Unterordner <code data-fixed="">Domain\Billing\</code> deines VBA-Ordners. Module ohne Ordnerangabe bleiben direkt im VBA-Ordner. Du brauchst Rubberduck dafür nicht zu installieren.</p>
+<p>Bei <em>Unsafe @Folder annotation</em> oder <em>@Folder resolves outside the VBA directory</em> verwende einen relativen Ordnernamen wie <code data-fixed="">Domain.Billing</code>. Prüfe, ob der Pfad absolut ist, auf einen übergeordneten Ordner verweist oder umgeleitet wird. Bei <em>Unsafe component name</em> gib dem Modul in Office einen unter Windows gültigen Dateinamen. Der Export überspringt das betroffene Modul und endet nach den übrigen Modulen mit Exitcode 1.</p>
 ~~~
 
 ~~~{raw} html

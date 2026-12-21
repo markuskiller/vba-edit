@@ -71,15 +71,16 @@ def test_config_relative_paths(run_cli, cli_document, tmp_path):
     assert not (cfg.parent / "vba").exists()
 
 
-def test_reserved_tables_do_not_override_general(run_cli, cli_document, tmp_path):
+def test_unsupported_tables_stop_the_command(run_cli, cli_document, tmp_path):
     cfg = tmp_path / "test.toml"
     cfg.write_text(
         f"[general]\nfile = '{cli_document}'\nvba_directory = '{{file.path}}/modules'\n"
         "[advanced]\nvba_directory = 'other'\n",
         encoding="utf-8",
     )
-    args = run_cli("export", "--conf", cfg)
-    assert Path(args.vba_directory) == tmp_path / "modules"
+    with pytest.raises(SystemExit) as stop:
+        run_cli("export", "--conf", cfg)
+    assert stop.value.code == 1
 
 
 @pytest.mark.integration
