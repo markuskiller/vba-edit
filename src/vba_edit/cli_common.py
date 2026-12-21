@@ -382,36 +382,16 @@ def load_config_file(config_path: str) -> Dict[str, Any]:
         raise ValueError(_enhance_toml_error_message(config_path, text, e)) from e
 
 
-def merge_config_with_args(
-    args: argparse.Namespace,
-    config: Dict[str, Any],
-    cli_explicit: set | None = None,
-) -> argparse.Namespace:
-    """Merge configuration from a file with command-line arguments.
-
-    Command-line arguments take precedence over configuration file values.
-    When cli_explicit is provided, only args NOT in that set are overridden
-    by config values. This handles all argument types correctly, including
-    store_true flags with explicit defaults.
-
-    Falls back to the legacy "is None" check when cli_explicit is not provided.
-
-    Args:
-        args: Command-line arguments
-        config: Configuration from file
-        cli_explicit: Set of dest names explicitly passed on CLI (optional)
-
-    Returns:
-        Updated arguments with values from configuration
-    """
+def merge_config_with_args(args: argparse.Namespace, config: Dict[str, Any]) -> argparse.Namespace:
+    """Fill unset namespace values from configuration. Existing values take precedence."""
     # Create a copy of the args namespace as a dictionary
     args_dict = vars(args).copy()
 
     # Merge [general] section — these map directly to CLI args
-    _merge_config_section(args_dict, config, CONFIG_SECTION_GENERAL, cli_explicit)
+    _merge_config_section(args_dict, config, CONFIG_SECTION_GENERAL)
 
     # Merge [references] section — for reference-specific options
-    _merge_config_section(args_dict, config, CONFIG_SECTION_REFERENCES, cli_explicit)
+    _merge_config_section(args_dict, config, CONFIG_SECTION_REFERENCES)
 
     # Store the full config for later access by handlers if needed
     args_dict["_config"] = config
@@ -421,14 +401,13 @@ def merge_config_with_args(
     return argparse.Namespace(**args_dict)
 
 
-def _merge_config_section(args_dict: dict, config: Dict[str, Any], section: str, cli_explicit: set | None) -> None:
+def _merge_config_section(args_dict: dict, config: Dict[str, Any], section: str) -> None:
     """Merge a single config section into the args dictionary.
 
     Args:
         args_dict: Mutable dictionary of argument values
         config: Full configuration dictionary
         section: Section name to read (e.g. "general", "references")
-        cli_explicit: Set of dest names explicitly passed on CLI (optional)
     """
     if section not in config:
         return
@@ -437,17 +416,8 @@ def _merge_config_section(args_dict: dict, config: Dict[str, Any], section: str,
         return
     for key, value in section_config.items():
         arg_key = key.replace("-", "_")
-        if arg_key not in args_dict:
-            continue
-        if (
-            cli_explicit is not None
-            and arg_key not in cli_explicit
-            or cli_explicit is None
-            and args_dict[arg_key] is None
-        ):
+        if arg_key in args_dict and args_dict[arg_key] is None:
             args_dict[arg_key] = value
-    # Convert back to a Namespace
-    return argparse.Namespace(**args_dict)
 
 
 def process_config_file(args: argparse.Namespace) -> argparse.Namespace:
@@ -1107,7 +1077,7 @@ def add_references_output_arguments(parser: argparse.ArgumentParser) -> None:
         "-r",
         dest=CONFIG_KEY_REFS_FILE,
         metavar="FILE",
-        help="TOML file for references (default: {document}_refs.toml)",
+        help="TOML file for references export and import (default: {document}_refs.toml)",
     )
 
 

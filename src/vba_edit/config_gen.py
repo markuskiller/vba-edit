@@ -657,7 +657,9 @@ class ConfigGenApp(_Window):  # type: ignore[misc]
             self._validate_config(tomllib.loads(text))
             Path(path).write_text(text, encoding="utf-8")
             messagebox.showinfo("Saved", f"Configuration saved to:\n{path}")
-        except (OSError, ValueError) as exc:
+        except ValueError as exc:
+            messagebox.showerror("Invalid Configuration", str(exc))
+        except OSError as exc:
             messagebox.showerror("Save Error", f"Could not write file:\n{exc}")
 
     def _load_config(self) -> None:

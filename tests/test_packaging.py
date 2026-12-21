@@ -42,7 +42,9 @@ def test_verification_guide_ships_with_security_policy():
 
 
 def test_all_wrappers_ship_current_license():
-    for path in ROOT.glob("packages/*/pyproject.toml"):
+    wrappers = list(ROOT.glob("packages/*/pyproject.toml"))
+    assert {"excel-vba", "word-vba", "access-vba", "powerpoint-vba"} <= {path.parent.name for path in wrappers}
+    for path in wrappers:
         project = tomllib.loads(path.read_text(encoding="utf-8"))["project"]
         assert project["license-files"] == ["LICENSE"]
         assert (path.parent / "LICENSE").read_text(encoding="utf-8") == (ROOT / "LICENSE").read_text(encoding="utf-8")

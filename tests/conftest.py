@@ -63,8 +63,8 @@ def pytest_generate_tests(metafunc):
 def pytest_collection_modifyitems(config, items):
     """Run the safety check after -m and -k deselection, independent of file names."""
     live = [item for item in items if item.get_closest_marker("integration")]
-    for item in live:
-        # pytest-timeout's Windows thread backend calls os._exit, bypassing all Office teardown.
+    # A thread timeout anywhere in a mixed run would also bypass live fixture teardown.
+    for item in items if live else []:
         item.add_marker(pytest.mark.timeout(0), append=False)
     if not config.option.collectonly and live:
         from tests.cli.helpers import check_office_apps_are_safe_to_use
@@ -163,6 +163,27 @@ def powerpoint_only(request):
     return selected == ["powerpoint"]
 
 
+@pytest.fixture(scope="session", autouse=True)
+def live_office_session(request, tmp_path_factory):
+    """Write process IDs outside pytest capture and release cached apps at session teardown."""
+    if not any(item.get_closest_marker("integration") for item in request.session.items):
+        yield
+        return
+    from tests.cli import helpers
+
+    log = tmp_path_factory.getbasetemp() / "office-pids.log"
+    log.touch()
+    reporter = request.config.pluginmanager.get_plugin("terminalreporter")
+    if reporter:
+        reporter.write_line(f"Office test PIDs will be recorded in {log}")
+    helpers._pid_log = log
+    try:
+        yield
+    finally:
+        helpers.cleanup_all_apps()
+        helpers._pid_log = None
+
+
 @pytest.fixture(autouse=True)
 def block_live_office_in_unit_tests(request, monkeypatch):
     """Fail if a unit test attempts COM automation without mocking it."""
@@ -170,6 +191,11 @@ def block_live_office_in_unit_tests(request, monkeypatch):
         return
 
     from tests.cli import helpers
+    from vba_edit import cloud_paths
+
+    # Unit tests supply their own mounts and sync provider.
+    monkeypatch.setattr(cloud_paths, "onedrive_roots", lambda: [])
+    monkeypatch.setattr(cloud_paths, "is_cloud_folder", lambda folder: False)
 
     # In mixed runs, unit tests must not inspect or clean up cached live instances.
     monkeypatch.setattr(helpers, "_app_instances", {})
@@ -196,4 +222,8 @@ def isolated_logging(monkeypatch):
     """Keep setup_logging from replacing pytest's handlers for later tests."""
     root = logging.getLogger()
     monkeypatch.setattr(root, "handlers", [])
-    monkeypatch.setattr(root, "level", root.level)
+    saved_level = root.level
+    try:
+        yield
+    finally:
+        root.setLevel(saved_level)

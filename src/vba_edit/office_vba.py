@@ -42,7 +42,7 @@ from vba_edit.utils import (
 from vba_edit import cloud_paths
 from vba_edit.console import console
 from vba_edit.module_filter import ModuleFilter
-from vba_edit.source_io import atomic_bytes, is_reserved_path, write_source_files
+from vba_edit.source_io import atomic_bytes, is_reserved_path, open_vba_source, write_source_files
 
 from vba_edit.cli_common import (
     get_placeholders_for_config_key,
@@ -545,7 +545,7 @@ class VBAComponentHandler:
             if in_file_headers:
                 # When using in-file headers, check the file content directly
                 try:
-                    with open(file_path, "r", encoding=encoding) as f:
+                    with open_vba_source(file_path, encoding) as f:
                         content = f.read()
                     header, _ = self.split_vba_content(content)
                     if header:
@@ -555,7 +555,7 @@ class VBAComponentHandler:
             # Use separate header file (also when the file was expected to carry its own header but does not)
             header_file = file_path.with_suffix(".header")
             if header_file.exists():
-                with open(header_file, "r", encoding=header_encoding or encoding) as f:
+                with open_vba_source(header_file, header_encoding or encoding) as f:
                     return self.determine_cls_type(f.read())
 
             logger.debug(f"No header file found for {file_path}, treating as regular class module")
@@ -565,7 +565,7 @@ class VBAComponentHandler:
 
     @staticmethod
     def _without_bom(text: str) -> str:
-        return text.removeprefix("\ufeff").removeprefix("\u00ef\u00bb\u00bf")
+        return text.removeprefix("\ufeff")
 
     @staticmethod
     def _preamble_line(text: str) -> bool:
@@ -623,7 +623,7 @@ class VBAComponentHandler:
     def has_inline_headers(self, file_path: Path, encoding: str = "utf-8") -> bool:
         """Use the same preamble and header rules for detection and import."""
         try:
-            with file_path.open(encoding=encoding) as source:
+            with open_vba_source(file_path, encoding) as source:
                 for i, line in enumerate(source):
                     if i == 0:
                         line = self._without_bom(line)
@@ -989,7 +989,7 @@ class OfficeVBAHandler(ABC):
 
     def _read_source_file(self, path: Path, errors: str = "strict") -> str:
         """Read a file from the VBA directory in its own encoding."""
-        with open(path, "r", encoding=self._file_encoding(path), errors=errors) as f:
+        with open_vba_source(path, self._file_encoding(path), errors=errors) as f:
             return f.read()
 
     def _write_source_file(self, path: Path, text: str, *, header: str = "") -> str:

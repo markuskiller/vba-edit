@@ -117,13 +117,17 @@ def test_active_cloud_default_refs_request_explicit_path(cli, command, caplog):
     assert not Path("https").exists()
 
 
-def test_config_path_requires_config_even_if_empty(cli):
+def test_config_path_requires_valid_config(cli):
     with pytest.raises(SystemExit) as stop:
         invoke(cli, "export", "-f", "Book.xlsm", "--vba-directory", "{config.path}/vba")
     assert stop.value.code == 1
     assert not Path("{config.path}").exists()
-    Path("empty.toml").write_text("[general]\nverbose = true")
-    invoke(cli, "export", "-f", "Book.xlsm", "--vba-directory", "{config.path}/vba", "--conf", "empty.toml")
+    Path("empty.toml").write_text("")
+    with pytest.raises(SystemExit) as stop:
+        invoke(cli, "export", "-f", "Book.xlsm", "--vba-directory", "{config.path}/vba", "--conf", "empty.toml")
+    assert stop.value.code == 1 and not Path("vba").exists()
+    Path("options.toml").write_text("[general]\nverbose = true")
+    invoke(cli, "export", "-f", "Book.xlsm", "--vba-directory", "{config.path}/vba", "--conf", "options.toml")
     assert Path("vba").is_dir()
 
 

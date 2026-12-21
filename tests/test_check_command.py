@@ -115,3 +115,14 @@ def test_check_all_skips_only_missing_applications(monkeypatch, installed, faile
     assert set(checked) == installed
     assert "PowerPoint" in caplog.text and "skipped" in caplog.text
     assert utils.check_vba_trust_access("word") is ("word" != failed)
+
+
+@pytest.mark.parametrize("failure, registered", [(None, True), (FileNotFoundError, False), (PermissionError, True)])
+def test_only_missing_registration_skips_office(failure, registered):
+    import winreg
+    from unittest.mock import patch
+    from vba_edit.utils import OfficeApp, _registered_office_app
+
+    with patch("winreg.OpenKey", side_effect=failure) as open_key:
+        assert _registered_office_app(OfficeApp("Excel", "Excel.Application")) is registered
+        open_key.assert_called_once_with(winreg.HKEY_CLASSES_ROOT, r"Excel.Application\CLSID")

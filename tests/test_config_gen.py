@@ -387,6 +387,11 @@ def test_generator_keeps_original_when_preview_is_invalid(tmp_path, form, previe
         dialogs.asksaveasfilename.return_value = str(path)
         form._save_config()
         messages.showerror.assert_called_once()
+        title, message = messages.showerror.call_args.args
+        assert title == "Invalid Configuration"
+        assert "Could not write" not in message
+        if preview == "[general]\n":
+            assert message.startswith("Empty configuration")
         assert path.read_text(encoding="utf-8") == original
 
 

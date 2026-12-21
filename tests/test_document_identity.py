@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
+from vba_edit.cloud_paths import is_cloud_folder, onedrive_roots
 
 import pytest
 
@@ -215,10 +216,10 @@ def test_cloud_files_provider_checks_existing_parent_before_project_creation(tmp
     monkeypatch.setattr(cloud_paths.ctypes, "WinDLL", Mock(return_value=api))
     monkeypatch.setattr(cloud_paths, "onedrive_roots", lambda: [])
     directory = tmp_path / "new" / "VBA"
-    assert cloud_paths.is_cloud_folder(directory)
+    assert is_cloud_folder(directory)
     assert Path(query.call_args.args[0]) == tmp_path
     query.return_value = -1
-    assert not cloud_paths.is_cloud_folder(directory)
+    assert not is_cloud_folder(directory)
 
 
 def test_cloud_folder_uses_registered_mount_when_cloud_files_is_unavailable(tmp_path, monkeypatch):
@@ -226,5 +227,58 @@ def test_cloud_folder_uses_registered_mount_when_cloud_files_is_unavailable(tmp_
 
     monkeypatch.setattr(cloud_paths.ctypes, "WinDLL", Mock(side_effect=OSError))
     monkeypatch.setattr(cloud_paths, "onedrive_roots", lambda: [("https://tenant.example", tmp_path / "Sync")])
-    assert cloud_paths.is_cloud_folder(tmp_path / "Sync" / "VBA")
-    assert not cloud_paths.is_cloud_folder(tmp_path / "Sync-local" / "VBA")
+    assert is_cloud_folder(tmp_path / "local" / ".." / "SYNC" / "VBA")
+    assert not is_cloud_folder(tmp_path / "Sync-local" / "VBA")
+
+
+@pytest.mark.parametrize(
+    "attributes, expected", [(0, True), (0x00080000, False), (0x00100000, True), (0x00180000, True)]
+)
+def test_cloud_hint_skips_only_pinned_folders(monkeypatch, caplog, attributes, expected):
+    from vba_edit import cloud_paths
+
+    monkeypatch.setattr(cloud_paths, "is_cloud_folder", lambda path: True)
+    folder = Mock()
+    folder.stat.return_value.st_file_attributes = attributes
+    cloud_paths.warn_if_cloud_folder(folder)
+    assert ("Always keep on this device" in caplog.text) is expected
+
+
+def test_cloud_probe_failure_does_not_block_vba_access(monkeypatch, tmp_path):
+    from vba_edit import cloud_paths
+    import ctypes
+
+    monkeypatch.setattr(cloud_paths, "is_cloud_folder", Mock(side_effect=ctypes.ArgumentError))
+    handler = make_handler(tmp_path)
+    handler.doc = Mock(FullName=str(handler.doc_path), VBProject=Mock(Name="Demo"))
+    assert handler.get_vba_project() is handler.doc.VBProject
+
+
+def test_onedrive_roots_only_accepts_local_absolute_mounts(tmp_path):
+    providers = {
+        "personal": ("https://sync.example/folder", str(tmp_path)),
+        "unc": ("https://sync.example/other", r"\\host\share\Docs"),
+        "relative": ("https://sync.example/rel", "local"),
+        "empty": ("", str(tmp_path)),
+    }
+    with patch("vba_edit.cloud_paths.winreg") as registry:
+
+        def open_key(parent, key):
+            ctx = MagicMock()
+            ctx.__enter__.return_value = key
+            return ctx
+
+        registry.OpenKey.side_effect = open_key
+        registry.QueryInfoKey.return_value = (len(providers), 0, 0)
+        registry.EnumKey.side_effect = lambda key, i: list(providers)[i]
+        registry.QueryValueEx.side_effect = lambda key, name: (
+            providers[key][{"UrlNamespace": 0, "MountPoint": 1}[name]],
+            1,
+        )
+        assert onedrive_roots() == [("https://sync.example/folder", tmp_path)]
+        assert registry.OpenKey.call_args_list[0].args == (
+            registry.HKEY_CURRENT_USER,
+            r"Software\SyncEngines\Providers\OneDrive",
+        )
+        registry.OpenKey.side_effect = FileNotFoundError
+        assert onedrive_roots() == []

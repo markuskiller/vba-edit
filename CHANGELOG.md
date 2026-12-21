@@ -23,15 +23,15 @@ This section covers all changes since [0.6.0](https://github.com/markuskiller/vb
 ### Fixed
 
 - Invalid encodings are rejected before export or editing. Source files are encoded before replacement so a failed conversion preserves the original. An explicit `--encoding` takes precedence over configured encoding detection.
-- Edit sessions recognise local paths with different capitalisation and keep tracking documents opened from a local path when Office returns a cloud URL. A later command can reuse an open file when OneDrive identifies the same local copy. Synced VBA folders prompt you to select **Always keep on this device**. Reference commands work on the active cloud document with an explicit local TOML path where needed.
-- Headerless modules retain code that resembles header metadata. Inline headers are recognised after a UTF-8 byte order mark or leading comments. Bidirectional editing supports non-ASCII VBA identifiers, preserves first-line indentation and writes the same CRLF line endings as one-way export.
+- Edit sessions recognise local paths with different capitalisation and keep tracking documents opened from a local path when Office returns a cloud URL. A later command can reuse an open file when OneDrive identifies the same local copy. Synced VBA folders prompt you to select **Always keep on this device** unless Windows already marks the folder as pinned. Reference commands work on the active cloud document with an explicit local TOML path where needed.
+- Headerless modules retain code that resembles header metadata. Inline headers are recognised after leading comments or a UTF-8 byte order mark, even on systems using a different Windows code page. Bidirectional editing supports non-ASCII VBA identifiers, preserves first-line indentation and writes the same CRLF line endings as one-way export.
 - UserForm header requirements are checked before writing files. Export reuses the open document during confirmation and reports successful writes even if temporary file cleanup is delayed.
 - A cancelled or failed export closes documents opened for that operation. An existing PowerPoint session stays open.
 - Reference imports recognise existing libraries by path. Plain import skips an existing GUID regardless of version. Empty exports now contain an explicit list.
 - Settings under `[references]` apply only to reference commands. These commands avoid unnecessary saves and release applications they started. `--with-references` resolves `{file.vbaproject}` before locating the references file.
 - Active-document placeholders resolve before directories and logs are created. Reference filenames also support placeholders. Editing an empty project creates its watch directory. Import rejects a missing source directory and closes a document it opened to resolve the project name. Relative workbook paths work with `--xlwings`, and Config Generator correctly quotes paths containing apostrophes.
 - Access detects multiple open databases. Office disconnects are recognised by error code across Windows languages.
-- `references` shows help when invoked alone and respects options before its subcommand. Help, console output and logs preserve literal brackets in options, paths and Windows errors. Word and PowerPoint examples use macro-enabled formats.
+- `references` shows help when invoked alone and accepts common options before its subcommand, including `-r` for export and import. Help, console output and logs preserve literal brackets in options, paths and Windows errors. Word and PowerPoint examples use macro-enabled formats.
 - Corrected handbook guidance on xlwings, configuration and UserForm headers, and pinned README images to a specific commit.
 
 ### Maintenance

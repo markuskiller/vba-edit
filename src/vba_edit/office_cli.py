@@ -190,6 +190,15 @@ OFFICE_SPECIAL_HANDLING = {
 }
 
 
+class _ReferenceCommands(argparse._SubParsersAction):
+    """Validate a parent -r once the references subcommand is known."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "refs_file", None) is not None and values[0] not in ("import", "export"):
+            parser.error("--refs-file (-r) applies only to references export and import")
+        super().__call__(parser, namespace, values, option_string)
+
+
 class OfficeVBACLI:
     """Generic Office VBA CLI that can be configured for any Office application."""
 
@@ -409,9 +418,11 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
             add_help=False,
         )
         add_references_file_arguments(references_parser)
+        add_references_output_arguments(references_parser)
         add_common_option_group(references_parser)
 
         refs_subparsers = references_parser.add_subparsers(
+            action=_ReferenceCommands,
             dest="refs_subcommand",
             required=False,
             title="Commands",
@@ -526,7 +537,7 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
         # Common options can appear on either side of the references subcommand.
         # Only the parent supplies their defaults, so absent child options cannot
         # overwrite values explicitly supplied on the parent.
-        common = {"verbose", "no_color", "logfile", "file"}
+        common = {"verbose", "no_color", "logfile", "file", "refs_file"}
         for child in refs_subparsers.choices.values():
             for action in child._actions:
                 if action.dest in common:
@@ -1220,6 +1231,8 @@ IMPORTANT: Requires "Trust access to the VBA project object model" enabled in {s
                 if config_defaults := self._get_config_defaults(
                     target_parser, config, references=command == "references"
                 ):
+                    if command == "references" and pre_args.refs_subcommand not in ("export", "import"):
+                        config_defaults.pop("refs_file", None)
                     # Don't let the config file silently set the other side of a mutually
                     # exclusive header pair when the user already specified one on the CLI.
                     if getattr(pre_args, "save_headers", False):

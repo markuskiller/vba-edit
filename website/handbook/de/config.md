@@ -63,7 +63,7 @@ PS C:\Projects\budget&gt; excel-vba export --conf vba-config.toml</pre>
 
 ~~~{raw} html
 <p>Trage die Optionen unter <code data-fixed="">[general]</code> oder <code data-fixed="">[references]</code> ein. Bei einer leeren Datei, Optionen ausserhalb einer Tabelle, unbekannten Tabellen oder Schlüsseln und falschen Werttypen bricht der Befehl ab, bevor er ein Dokument öffnet. Schreibe die Werte für Schalter ohne Anführungszeichen. Du kannst gültige Optionen für mehrere Befehle in derselben Datei ablegen. Jeder Befehl verwendet nur die für ihn passenden Optionen.</p>
-<p>Die Tabellen <code data-fixed="">[office]</code>, <code data-fixed="">[excel]</code>, <code data-fixed="">[word]</code>, <code data-fixed="">[access]</code>, <code data-fixed="">[powerpoint]</code> und <code data-fixed="">[advanced]</code> sind für eine spätere Verwendung reserviert.</p>
+<p>Nur <code data-fixed="">[general]</code> und <code data-fixed="">[references]</code> sind zulässig. Bei jeder anderen Tabelle bricht der Befehl ab, bevor er ein Dokument öffnet.</p>
 ~~~
 
 ~~~{raw} html

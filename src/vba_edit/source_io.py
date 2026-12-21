@@ -1,10 +1,23 @@
 """Shared file writes for one-way exports and bidirectional sessions."""
 
+import codecs
+import io
 import ntpath
 import os
 import re
 import uuid
 from pathlib import Path
+from contextlib import contextmanager
+
+
+@contextmanager
+def open_vba_source(path: Path, encoding: str, errors: str = "strict"):
+    """Recognise the UTF-8 signature before a Windows code page can reinterpret it."""
+    with path.open("rb") as raw:
+        if raw.peek(3).startswith(codecs.BOM_UTF8):
+            encoding = "utf-8-sig"
+        with io.TextIOWrapper(raw, encoding=encoding, errors=errors) as source:
+            yield source
 
 
 def is_reserved_path(path: str) -> bool:

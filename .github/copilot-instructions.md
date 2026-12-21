@@ -31,8 +31,9 @@ As an exception, the developer may ask for a translation of terms and sentences 
 
 ## Development and testing
 
-Install the development dependencies on Windows and activate the environment so CLI
-subprocesses use this checkout. Use the same test selection as CI, including for individual files.
+Install the development dependencies on Windows and activate the environment. CLI tests
+run modules from this checkout using the current interpreter and PYTHONPATH. Use the
+same test selection as CI, including for individual files.
 
 ```powershell
 uv venv .venv
@@ -52,9 +53,12 @@ modify documents. Never automate Outlook or start a browser from a script on thi
 Get the maintainer's explicit approval for each live run. Close all Office documents first
 and keep unrelated documents closed throughout the run. The collection check and checks
 before automation cannot prevent another document opening in a shared instance.
-The unit-test thread timeout is disabled during live tests so teardown can run.
-If a run hangs, check for an Office prompt and interrupt the runner with Ctrl+C.
-If an instance remains, use Task Manager's Details tab to compare its PID with the test log.
+Selecting any live test disables the thread timeout for the entire run so teardown can run.
+CLI subprocesses have a 120-second limit. A COM call can wait indefinitely and may
+delay Ctrl+C until you respond to an Office prompt by hand. Check for prompts first.
+Pytest prints the location of `office-pids.log` in its base temp directory at startup
+for live runs. If an instance remains, compare its PID on Task Manager's Details tab
+with the recorded IDs. PIDs can be reused, so always verify the open documents too.
 Save your work and close Office normally. If the instance is hidden and you cannot verify
 its documents, ask the maintainer for help. Never terminate Office processes in test cleanup.
 

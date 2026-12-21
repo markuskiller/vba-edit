@@ -10,6 +10,10 @@ from vba_edit.source_io import is_reserved_path
 
 logger = logging.getLogger(__name__)
 
+# https://learn.microsoft.com/windows/win32/fileio/file-attribute-constants
+FILE_ATTRIBUTE_PINNED = 0x00080000
+FILE_ATTRIBUTE_UNPINNED = 0x00100000
+
 
 def onedrive_roots() -> list[tuple[str, Path]]:
     """Read the current user's registered URL namespaces and local mounts."""
@@ -82,8 +86,9 @@ def local_cloud_file(url: str) -> Path | None:
 
 def is_cloud_folder(folder: Path) -> bool:
     """Query Windows Cloud Files for the nearest existing parent, including non-OneDrive providers."""
+    resolved = folder.resolve()
     try:
-        parent = folder.resolve()
+        parent = resolved
         while not parent.exists() and parent != parent.parent:
             parent = parent.parent
         get_info = ctypes.WinDLL("cldapi.dll", winmode=0x800).CfGetSyncRootInfoByPath  # LOAD_LIBRARY_SEARCH_SYSTEM32
@@ -94,13 +99,29 @@ def is_cloud_folder(folder: Path) -> bool:
             return True
     except (AttributeError, OSError, RuntimeError, ValueError):
         pass
-    return any(folder.is_relative_to(mount) for _, mount in onedrive_roots())
+    # WindowsPath compares path components case-insensitively, including the drive.
+    return any(resolved.is_relative_to(mount.resolve()) for _, mount in onedrive_roots())
+
+
+def _is_pinned(folder: Path) -> bool:
+    try:
+        attributes = folder.stat().st_file_attributes
+    except OSError:
+        # A new project directory may not exist yet. Still offer the offline hint.
+        return False
+    return bool(attributes & FILE_ATTRIBUTE_PINNED) and not attributes & FILE_ATTRIBUTE_UNPINNED
 
 
 def warn_if_cloud_folder(folder: Path) -> None:
-    if is_cloud_folder(folder):
-        logger.warning(
-            "The VBA project folder is in cloud storage: %s. In File Explorer, right-click the folder, "
-            'select "Always keep on this device" and wait for all files to download.',
-            folder,
-        )
+    try:
+        if not is_cloud_folder(folder) or _is_pinned(folder):
+            return
+    except Exception:
+        # This advisory check must never prevent access to a VBA project.
+        logger.debug("Could not check cloud storage for %s", folder, exc_info=True)
+        return
+    logger.warning(
+        "The VBA project folder is in cloud storage: %s. In File Explorer, right-click the folder, "
+        'select "Always keep on this device" and wait for all files to download.',
+        folder,
+    )

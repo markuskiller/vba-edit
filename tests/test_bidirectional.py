@@ -19,7 +19,7 @@ from vba_edit.bidirectional import (
     run_bidirectional,
     start_focus_monitor,
 )
-from vba_edit.cli_common import merge_config_with_args, validate_bidirectional_options
+from vba_edit.cli_common import validate_bidirectional_options
 from vba_edit.exceptions import VBAError
 from vba_edit.office_cli import OfficeVBACLI
 from vba_edit.office_vba import VBAComponentHandler
@@ -429,14 +429,18 @@ def test_duplicate_names_and_case_mismatch_suspend_reads(session):
 
 
 @pytest.mark.parametrize("host", ["excel", "word", "powerpoint", "access"])
-def test_cli_registration_and_config(host):
-    parser = OfficeVBACLI(host).create_cli_parser()
+def test_cli_registration_and_config(host, tmp_path):
+    cli = OfficeVBACLI(host)
+    parser = cli.create_cli_parser()
     args = parser.parse_args(["edit", "--bidirectional", "--sync-resolve", "files", "--sync-component", "M"])
     validate_bidirectional_options(args)
     assert args.bidirectional
-    defaults = parser.parse_args(["edit"])
-    merged = merge_config_with_args(defaults, {"general": {"bidirectional": True}}, cli_explicit=set())
-    assert merged.bidirectional
+    config = tmp_path / "edit.toml"
+    config.write_text("[general]\nbidirectional = true\n", encoding="utf-8")
+    argv = ["edit", "--conf", str(config)]
+    pre_args, _ = parser.parse_known_args(argv)
+    _, failed = cli._load_cli_config(parser, pre_args)
+    assert not failed and parser.parse_args(argv).bidirectional
     with pytest.raises(SystemExit):
         parser.parse_args(["export", "--bidirectional"])
 

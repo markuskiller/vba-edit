@@ -83,62 +83,44 @@ class TestMergeConfigSection:
     def test_missing_section_is_noop(self):
         args_dict = {CONFIG_KEY_VERBOSE: None, CONFIG_KEY_FILE: None}
         original = args_dict.copy()
-        _merge_config_section(args_dict, {}, CONFIG_SECTION_GENERAL, None)
+        _merge_config_section(args_dict, {}, CONFIG_SECTION_GENERAL)
         assert args_dict == original
 
     def test_non_dict_section_is_noop(self):
         args_dict = {CONFIG_KEY_VERBOSE: None}
         config = {CONFIG_SECTION_GENERAL: "not-a-dict"}
-        _merge_config_section(args_dict, config, CONFIG_SECTION_GENERAL, None)
+        _merge_config_section(args_dict, config, CONFIG_SECTION_GENERAL)
         assert args_dict[CONFIG_KEY_VERBOSE] is None
 
     def test_legacy_none_check_applies_config(self):
-        """Without cli_explicit, only None values are overridden."""
+        """Only None values are overridden."""
         args_dict = {CONFIG_KEY_VERBOSE: None, CONFIG_KEY_FILE: None}
         config = {CONFIG_SECTION_GENERAL: {"verbose": True, "file": "doc.xlsm"}}
-        _merge_config_section(args_dict, config, CONFIG_SECTION_GENERAL, None)
+        _merge_config_section(args_dict, config, CONFIG_SECTION_GENERAL)
         assert args_dict[CONFIG_KEY_VERBOSE] is True
         assert args_dict[CONFIG_KEY_FILE] == "doc.xlsm"
 
     def test_legacy_none_check_preserves_non_none(self):
-        """Without cli_explicit, non-None values are NOT overridden."""
+        """Non-None values are NOT overridden."""
         args_dict = {CONFIG_KEY_VERBOSE: False, CONFIG_KEY_FILE: "other.xlsm"}
         config = {CONFIG_SECTION_GENERAL: {"verbose": True, "file": "doc.xlsm"}}
-        _merge_config_section(args_dict, config, CONFIG_SECTION_GENERAL, None)
+        _merge_config_section(args_dict, config, CONFIG_SECTION_GENERAL)
         # False is non-None → not overridden
         assert args_dict[CONFIG_KEY_VERBOSE] is False
         assert args_dict[CONFIG_KEY_FILE] == "other.xlsm"
-
-    def test_cli_explicit_protects_explicit_args(self):
-        """With cli_explicit, explicitly set args are NOT overridden."""
-        args_dict = {CONFIG_KEY_VERBOSE: True, CONFIG_KEY_FILE: "cli.xlsm"}
-        config = {CONFIG_SECTION_GENERAL: {"verbose": False, "file": "config.xlsm"}}
-        cli_explicit = {CONFIG_KEY_VERBOSE, CONFIG_KEY_FILE}
-        _merge_config_section(args_dict, config, CONFIG_SECTION_GENERAL, cli_explicit)
-        assert args_dict[CONFIG_KEY_VERBOSE] is True
-        assert args_dict[CONFIG_KEY_FILE] == "cli.xlsm"
-
-    def test_cli_explicit_allows_non_explicit_override(self):
-        """With cli_explicit, args NOT in the set ARE overridden by config."""
-        args_dict = {CONFIG_KEY_VERBOSE: False, CONFIG_KEY_FILE: None}
-        config = {CONFIG_SECTION_GENERAL: {"verbose": True, "file": "config.xlsm"}}
-        cli_explicit = set()  # Nothing explicitly set
-        _merge_config_section(args_dict, config, CONFIG_SECTION_GENERAL, cli_explicit)
-        assert args_dict[CONFIG_KEY_VERBOSE] is True
-        assert args_dict[CONFIG_KEY_FILE] == "config.xlsm"
 
     def test_hyphen_to_underscore_mapping(self):
         """Config keys with hyphens map to underscored arg keys."""
         args_dict = {CONFIG_KEY_VBA_DIRECTORY: None}
         config = {CONFIG_SECTION_GENERAL: {"vba-directory": "/some/path"}}
-        _merge_config_section(args_dict, config, CONFIG_SECTION_GENERAL, None)
+        _merge_config_section(args_dict, config, CONFIG_SECTION_GENERAL)
         assert args_dict[CONFIG_KEY_VBA_DIRECTORY] == "/some/path"
 
     def test_unknown_config_key_ignored(self):
         """Config keys with no matching arg are silently skipped."""
         args_dict = {CONFIG_KEY_VERBOSE: None}
         config = {CONFIG_SECTION_GENERAL: {"nonexistent_key": "value"}}
-        _merge_config_section(args_dict, config, CONFIG_SECTION_GENERAL, None)
+        _merge_config_section(args_dict, config, CONFIG_SECTION_GENERAL)
         assert "nonexistent_key" not in args_dict
 
     def test_references_section(self):
@@ -157,7 +139,7 @@ class TestMergeConfigSection:
                 "no_custom": True,
             }
         }
-        _merge_config_section(args_dict, config, CONFIG_SECTION_REFERENCES, None)
+        _merge_config_section(args_dict, config, CONFIG_SECTION_REFERENCES)
         assert args_dict[CONFIG_KEY_REFS_FILE] == "my_refs.toml"
         assert args_dict[CONFIG_KEY_NO_DEFAULT] is True
         assert args_dict[CONFIG_KEY_NO_INSTALLED] is False
@@ -165,13 +147,13 @@ class TestMergeConfigSection:
 
 
 # ---------------------------------------------------------------------------
-# merge_config_with_args — full function with cli_explicit
+# merge_config_with_args and parser defaults
 # ---------------------------------------------------------------------------
 class TestMergeConfigWithArgs:
-    """Tests for merge_config_with_args() with the cli_explicit parameter."""
+    """Tests for configuration values and CLI precedence."""
 
-    def test_legacy_call_without_cli_explicit(self):
-        """Calling without cli_explicit preserves backward-compatible behavior."""
+    def test_merge_applies_unset_values(self):
+        """Unset arguments inherit configuration values."""
         args = argparse.Namespace(verbose=None, file=None, vba_directory=None, conf="test.toml")
         config = {CONFIG_SECTION_GENERAL: {"verbose": True, "file": "doc.xlsm"}}
         result = merge_config_with_args(args, config)
@@ -185,20 +167,12 @@ class TestMergeConfigWithArgs:
         assert result.verbose is False
         assert result.file == "cli.xlsm"
 
-    def test_cli_explicit_empty_set_applies_all_config(self):
-        """cli_explicit=set() means nothing was explicitly set — all config applied."""
-        args = argparse.Namespace(verbose=False, file=None, conf="test.toml")
-        config = {CONFIG_SECTION_GENERAL: {"verbose": True, "file": "config.xlsm"}}
-        result = merge_config_with_args(args, config, cli_explicit=set())
-        assert result.verbose is True
-        assert result.file == "config.xlsm"
-
-    def test_cli_explicit_protects_verbose(self):
-        """Explicitly set --verbose should NOT be overridden by config."""
-        args = argparse.Namespace(verbose=True, file=None, conf="test.toml")
-        config = {CONFIG_SECTION_GENERAL: {"verbose": False}}
-        result = merge_config_with_args(args, config, cli_explicit={"verbose"})
-        assert result.verbose is True
+    @pytest.mark.parametrize("options,expected", [([], True), (["--verbose"], True)])
+    def test_verbose_from_configuration_or_cli(self, parse_with_config, options, expected):
+        value = "false" if options else "true"
+        result = parse_with_config(f"[general]\nverbose = {value}\nfile = 'doc.xlsm'", "export", *options)
+        assert result.verbose is expected
+        assert result.file == "doc.xlsm"
 
     def test_merges_both_general_and_references_sections(self):
         """Both [general] and [references] sections should be merged."""
@@ -227,27 +201,17 @@ class TestMergeConfigWithArgs:
         assert result._config is config
         assert hasattr(result, "_config_file_path")
 
-    def test_cli_explicit_with_references_section(self):
-        """cli_explicit also protects reference args."""
-        args = argparse.Namespace(
-            refs_file="cli_refs.toml",
-            no_default=True,
-            no_installed=False,
-            conf="test.toml",
+    def test_explicit_reference_options_win(self, parse_with_config):
+        result = parse_with_config(
+            "[references]\nrefs_file = 'config.toml'\nno_default = false\nno_installed = true",
+            "references",
+            "export",
+            "-r",
+            "cli.toml",
+            "--no-default",
         )
-        config = {
-            CONFIG_SECTION_REFERENCES: {
-                "refs_file": "config_refs.toml",
-                "no_default": False,
-                "no_installed": True,
-            }
-        }
-        cli_explicit = {CONFIG_KEY_REFS_FILE, CONFIG_KEY_NO_DEFAULT}
-        result = merge_config_with_args(args, config, cli_explicit=cli_explicit)
-        # Explicit CLI args protected
-        assert result.refs_file == "cli_refs.toml"
+        assert result.refs_file == "cli.toml"
         assert result.no_default is True
-        # Non-explicit arg overridden by config
         assert result.no_installed is True
 
 
@@ -289,7 +253,7 @@ class TestNewGeneralConfigKeys:
         """CLI-explicit args should not be overridden by config."""
         args = argparse.Namespace(**{config_key: False, "conf": "test.toml"})
         config = {CONFIG_SECTION_GENERAL: {config_key: True}}
-        result = merge_config_with_args(args, config, cli_explicit={config_key})
+        result = merge_config_with_args(args, config)
         assert getattr(result, config_key) is False
 
 
@@ -438,3 +402,26 @@ def test_main_passes_references_config_to_dispatcher(tmp_path, monkeypatch):
     assert args.file == str(document)
     assert args.no_default is True
     assert args.refs_file == "project.toml"
+
+
+@pytest.mark.parametrize("command", ["export", "import"])
+@pytest.mark.parametrize("before", [True, False])
+def test_references_file_can_precede_or_follow_command(parse_with_config, command, before):
+    option = ["-r", "chosen.toml"]
+    argv = [*option, command] if before else [command, *option]
+    args = parse_with_config("[references]\nrefs_file = 'configured.toml'", "references", *argv)
+    assert args.refs_file == "chosen.toml"
+
+
+@pytest.mark.parametrize("command", ["list", "add", "remove", "validate"])
+def test_references_file_rejected_where_unused(command, capsys):
+    parser = OfficeVBACLI("excel").create_cli_parser()
+    with pytest.raises(SystemExit) as stopped:
+        parser.parse_args(["references", "-r", "x.toml", command])
+    assert stopped.value.code == 2
+    assert "--refs-file" in capsys.readouterr().err
+
+
+def test_references_list_accepts_shared_config(parse_with_config):
+    args = parse_with_config("[references]\nrefs_file = 'configured.toml'", "references", "list")
+    assert args.refs_file is None

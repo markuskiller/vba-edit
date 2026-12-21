@@ -163,9 +163,20 @@ def test_forced_version_warning_allows_removals_and_success(tmp_path, caplog, fo
     args = cli.create_cli_parser().parse_args(
         ["references", "import", "--sync"] + (["--force-overwrite"] if force else [])
     )
-    with patch.object(manager, "_sync_remove_phase") as remove:
-        failed, changed = cli._dispatch_refs_import(manager, args, str(file))
-    assert failed == int(not force) and not changed
-    assert remove.called is force
-    assert "3.0" in caplog.text and "6.0" in caplog.text
-    manager.vb_project.References.AddFromGuid.assert_not_called()
+    refs = manager.vb_project.References
+    keep = refs.Item.return_value
+    extra = manager_with_reference(
+        "", name="Extra", guid="{12345678-1234-1234-1234-123456789ABC}"
+    ).vb_project.References.Item.return_value
+    installed = [keep, extra]
+    refs.Count = len(installed)
+    refs.Item.side_effect = lambda index: installed[index - 1]
+    refs.Remove.side_effect = installed.remove
+    failed, changed = cli._dispatch_refs_import(manager, args, str(file))
+    assert failed == int(not force) and changed is force
+    assert installed == ([keep] if force else [keep, extra])
+    assert any(
+        record.levelname == "WARNING" and "3.0" in record.message and "6.0" in record.message
+        for record in caplog.records
+    )
+    refs.AddFromGuid.assert_not_called()

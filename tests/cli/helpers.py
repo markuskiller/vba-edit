@@ -1,6 +1,8 @@
 """Test helpers for CLI interface testing."""
 
-import atexit
+import gc
+import weakref
+from contextlib import contextmanager
 import os
 import subprocess
 import sys
@@ -20,7 +22,7 @@ from vba_edit.office_vba import OFFICE_MACRO_EXTENSIONS
 _app_instances = {}
 _owned_pids = {}
 _PROCESS_NAMES = {"excel": "EXCEL.EXE", "word": "WINWORD.EXE", "powerpoint": "POWERPNT.EXE", "access": "MSACCESS.EXE"}
-_initialized = False
+_pid_log: Path | None = None
 
 
 def check_office_apps_are_safe_to_use():
@@ -53,66 +55,74 @@ def _check_session_ownership(allowed_document=None):
     return running
 
 
-def get_or_create_app(app_name: str):
-    """Get existing session application instance or create new one."""
-    global _app_instances, _initialized
-
-    if not _initialized:
-        # Register cleanup on exit
-        atexit.register(cleanup_all_apps)
-        _initialized = True
-
-    app_type = app_name.lower()
-    before = _check_session_ownership()
-
-    # Check if we have a cached instance
-    if app_type in _app_instances:
-        print(f"Reusing existing {app_type} instance for test session...")
-        return _app_instances[app_type]
-
-    # Create new instance
-    print(f"Creating {app_type} instance for test session...")
-
-    # Application configurations
-    app_configs = {
+def _start_private_app(app_type, before):
+    """Claim a newly created, empty instance before changing its settings."""
+    progids = {
         "excel": "Excel.Application",
         "word": "Word.Application",
         "powerpoint": "PowerPoint.Application",
         "access": "Access.Application",
     }
+    pythoncom.CoInitialize()
+    app = win32com.client.DispatchEx(progids[app_type])
+    _wait_for_app_ready(app, app_type)
+    current = office_processes.running_office_pids()
+    new = {pid: name for pid, name in current.items() if pid not in before}
+    # DispatchEx can reuse a running PowerPoint. Never claim an existing process.
+    if list(new.values()) != [_PROCESS_NAMES[app_type]]:
+        pytest.fail(f"Cannot identify a new private {app_type} instance")
+    if app_type != "access" and getattr(app, _COLLECTIONS[app_type]).Count:
+        pytest.fail(f"An unexpected document is open in {app_type}")
+    pid = next(iter(new))
+    _owned_pids.update(new)
+    message = f"Private {app_type} test PID {pid}"
+    print(message, flush=True)
+    if _pid_log is not None:
+        with _pid_log.open("a", encoding="utf-8") as stream:
+            print(message, file=stream)
+    return app, pid
 
-    if app_type not in app_configs:
-        raise ValueError(f"Unsupported application type: {app_type}")
 
-    try:
-        # Initialize COM
-        pythoncom.CoInitialize()
-
-        # Create application instance
-        app = win32com.client.DispatchEx(app_configs[app_type])
-
-        # Wait for application to be ready
-        _wait_for_app_ready(app, app_type)
-
-        # DispatchEx can reuse a running PowerPoint. Check again before setting
-        # any application properties, and never claim a process present beforehand.
-        current = office_processes.running_office_pids()
-        new = {pid: name for pid, name in current.items() if pid not in before}
-        if list(new.values()) != [_PROCESS_NAMES[app_type]]:
-            pytest.fail(f"Cannot identify a new private {app_type} instance")
-        if app_type != "access" and getattr(app, _COLLECTIONS[app_type]).Count:
-            pytest.fail(f"An unexpected document is open in {app_type}")
-        print(f"Private {app_type} test PID {next(iter(new))}", flush=True)
-        _owned_pids.update(new)
+def get_or_create_app(app_name: str):
+    """Reuse only the session's own CLI instances."""
+    app_type = app_name.lower()
+    before = _check_session_ownership()
+    if app_type not in _app_instances:
+        app, _ = _start_private_app(app_type, before)
         _app_instances[app_type] = app
         _configure_app(app, app_type)
-        print(f"{app_type.title()} instance ready for testing")
-
-    except Exception as e:
-        print(f"Failed to create {app_type} instance: {e}")
-        raise
-
     return _app_instances[app_type]
+
+
+def _wait_for_exit(pid, timeout=15):
+    """Allow normal asynchronous Office shutdown without terminating any process."""
+    deadline = time.monotonic() + timeout
+    while pid in office_processes.running_office_pids():
+        if time.monotonic() >= deadline:
+            pytest.fail(f"{_owned_pids[pid]} test PID {pid} is still running after Quit. Check Office for a prompt.")
+        time.sleep(0.1)
+    del _owned_pids[pid]
+
+
+@contextmanager
+def private_reference_app(app_type):
+    """Keep reference tests isolated from cached CLI instances, including during shutdown."""
+    app, pid = _start_private_app(app_type, _check_session_ownership())
+    try:
+        app.Visible = False
+        # Release COM even when pytest still holds the result of the module fixture.
+        yield weakref.proxy(app)
+    finally:
+        gc.collect()
+        if getattr(app, _COLLECTIONS[app_type]).Count:
+            app.Visible = True
+            # Do not allow further CLI calls to attach to this unexpected document.
+            del _owned_pids[pid]
+        else:
+            app.Quit()
+            del app
+            gc.collect()
+            _wait_for_exit(pid)
 
 
 def _wait_for_app_ready(app, app_type, timeout=15.0):
@@ -176,7 +186,10 @@ _COLLECTIONS = {"excel": "Workbooks", "word": "Documents", "powerpoint": "Presen
 
 def cleanup_all_apps():
     """Quit cached test instances only when they have no open documents."""
-    for app_type, app in _app_instances.items():
+    # Drop cycles with child COM proxies while their servers still accept calls.
+    gc.collect()
+    while _app_instances:
+        app_type, app = _app_instances.popitem()
         try:
             if app_type == "access":
                 empty = app.CurrentDb() is None
@@ -192,7 +205,9 @@ def cleanup_all_apps():
                 print(f"Leaving {app_type} open because it still has documents")
         except Exception as e:
             print(f"Warning: Could not quit {app_type}: {e}")
-    _app_instances.clear()
+        finally:
+            # Release each proxy immediately, before quitting the next server.
+            del app
     _owned_pids.clear()
 
 

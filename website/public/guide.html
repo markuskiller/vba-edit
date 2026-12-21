@@ -738,7 +738,7 @@ PS C:\Projects\budget&gt; excel-vba export --conf vba-config.toml</pre>
           </tbody>
         </table></div>
         <p>Put options under <code data-fixed>[general]</code> or <code data-fixed>[references]</code>. An empty file, top-level option, unknown table or key, or invalid value type stops the command before it opens a document. Use unquoted booleans. You can keep valid options for several commands in one file. Each command applies only the options it supports.</p>
-        <p>The tables <code data-fixed>[office]</code>, <code data-fixed>[excel]</code>, <code data-fixed>[word]</code>, <code data-fixed>[access]</code>, <code data-fixed>[powerpoint]</code> and <code data-fixed>[advanced]</code> are reserved for later use.</p>
+        <p>Only <code data-fixed>[general]</code> and <code data-fixed>[references]</code> are supported. Any other table stops the command before it opens a document.</p>
         <div class="callout">
           <p class="callout-title">Colours in 0.6.0a4</p>
           <p>Up to 0.6.0a4 the <code data-fixed>no_color</code> key is ignored; there, pass <code data-fixed>--no-color</code> on the command line or set the <code data-fixed>NO_COLOR</code> environment variable. The key works in versions <a href="#after-a4">after 0.6.0a4</a>.</p>
