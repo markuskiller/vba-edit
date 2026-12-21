@@ -1,4 +1,4 @@
-# <picture><source media="(prefers-reduced-motion: no-preference)" srcset="https://raw.githubusercontent.com/markuskiller/vba-edit/1db07793f8e6e80a374b82571fb21d02342eb9f2/website/handbook/_static/vba-edit.gif"><img src="https://raw.githubusercontent.com/markuskiller/vba-edit/1db07793f8e6e80a374b82571fb21d02342eb9f2/website/public/favicon.png" width="48" height="48" align="middle" alt=""></picture> vba-edit
+# <picture><source media="(prefers-reduced-motion: no-preference)" srcset="https://raw.githubusercontent.com/markuskiller/vba-edit/1db07793f8e6e80a374b82571fb21d02342eb9f2/website/handbook/_static/vba-edit.gif"><img src="https://raw.githubusercontent.com/markuskiller/vba-edit/1db07793f8e6e80a374b82571fb21d02342eb9f2/website/public/favicon.png" width="48" height="48" align="absmiddle" alt=""></picture> vba-edit
 
 [![PyPI](https://img.shields.io/pypi/v/vba-edit.svg)](https://pypi.org/project/vba-edit/)
 [![Python versions](https://img.shields.io/pypi/pyversions/vba-edit.svg)](https://pypi.org/project/vba-edit/)
