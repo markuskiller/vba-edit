@@ -20,4 +20,4 @@ pip install powerpoint-vba
 pip install access-vba
 ```
 
-See the [vba-edit handbook](https://vba-edit.readthedocs.io/) for the supported Office apps.
+See the [vba-edit documentation](https://vba-edit.readthedocs.io/) for the supported Office apps.

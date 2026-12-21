@@ -6,7 +6,7 @@
 
 **Edit VBA in VS Code or any text editor.** vba-edit exports your Excel, Word, PowerPoint or Access modules as text files. During an edit session, saving a file updates its module in Office. Review the diff in Git.
 
-**[Handbook on Read the Docs](https://vba-edit.readthedocs.io/)** · [Five-minute quickstart](https://vba-edit.readthedocs.io/en/stable/quickstart.html) · [Deutsches Handbuch](https://vba-edit.readthedocs.io/de/stable/) · [Latest release](https://github.com/markuskiller/vba-edit/releases/latest)
+**[Documentation](https://vba-edit.readthedocs.io/)** · [Five-minute quickstart](https://vba-edit.readthedocs.io/en/stable/quickstart.html) · [Deutsche Dokumentation](https://vba-edit.readthedocs.io/de/stable/) · [Latest release](https://github.com/markuskiller/vba-edit/releases/latest)
 
 <a href="https://vba-edit.readthedocs.io/en/stable/#an-excel-session">
   <picture>
@@ -16,7 +16,7 @@
   </picture>
 </a>
 
-[Replay the full Excel session](https://vba-edit.readthedocs.io/en/stable/#an-excel-session). The handbook adapts its examples to your Office app and installation method.
+[Replay the full Excel session](https://vba-edit.readthedocs.io/en/stable/#an-excel-session). The documentation adapts its examples to your Office app and installation method.
 
 ## Install or upgrade
 
@@ -91,7 +91,7 @@ Click **Save Config** and save the [TOML configuration](https://vba-edit.readthe
 uvx excel-vba edit --conf excel-vba.toml
 ```
 
-## More from the handbook
+## More guides
 
 - [Set up your editor](https://vba-edit.readthedocs.io/en/stable/editor-setup.html) to match the Windows code page that vba-edit uses by default.
 - [Track VBA in Git](https://vba-edit.readthedocs.io/en/stable/uc-git.html) and [organize modules with Rubberduck folders](https://vba-edit.readthedocs.io/en/stable/folders.html).

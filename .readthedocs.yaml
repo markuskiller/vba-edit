@@ -9,7 +9,7 @@ build:
       - python .github/scripts/check_release.py --handbook
     # Custom HTML builds don't run the default Sphinx dependency installation.
     install:
-      - python -m pip install -r website/handbook/requirements.txt
+      - python -m pip install -r docs/requirements.txt
     build:
       html:
-        - python website/handbook/build_rtd.py
+        - python docs/build_rtd.py

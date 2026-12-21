@@ -286,16 +286,28 @@ def test_check_returns_access_denied():
     app.cleanup.assert_called_once()
 
 
-@pytest.mark.parametrize("command", ["export", "import", "references"])
-def test_interrupt(cli, command):
+@pytest.mark.parametrize(
+    "argv,exit_code",
+    [
+        (["edit", "-f", "Book.xlsm"], 0),
+        (["export", "-f", "Book.xlsm"], 130),
+        (["import", "-f", "Book.xlsm"], 130),
+        (["references", "list", "-f", "Book.xlsm"], 130),
+        (["check"], 130),
+    ],
+)
+def test_interrupt(cli, argv, exit_code):
     cli._run_vba_command = Mock(side_effect=KeyboardInterrupt)
     cli._handle_references_command = Mock(side_effect=KeyboardInterrupt)
-    with pytest.raises(SystemExit) as stop:
+    with (
+        patch("vba_edit.utils.check_vba_trust_access", side_effect=KeyboardInterrupt),
+        pytest.raises(SystemExit) as stop,
+    ):
         try:
-            invoke(cli, command, *(["list"] if command == "references" else []), "-f", "Book.xlsm")
+            invoke(cli, *argv)
         except KeyboardInterrupt:
             pytest.fail("unhandled interrupt")
-    assert stop.value.code == 130
+    assert stop.value.code == exit_code
 
 
 @pytest.mark.parametrize("app,config", OFFICE_CLI_CONFIGS.items())

@@ -50,10 +50,8 @@ def test_release_notes_still_match_after_new_unreleased_changes():
     ],
 )
 def test_handbook_both_languages(page, expected):
-    guide = (ROOT / "website/public/guide.html").read_text(encoding="utf-8")
-    english = guide.split(f'<section id="{page}">', 1)[1].split("</section>", 1)[0]
-    german = (ROOT / f"website/handbook/de/{page}.md").read_text(encoding="utf-8")
-    for text in (english, german):
+    for language in ("en", "de"):
+        text = (ROOT / "docs" / "guide" / language / f"{page}.md").read_text(encoding="utf-8")
         assert all(term in text for term in expected), page
         if page == "config":
             assert "[office]" not in text and "[advanced]" not in text

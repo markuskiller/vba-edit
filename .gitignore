@@ -18,9 +18,23 @@ __pycache__/
 # macOS metadata
 .DS_Store
 
-# Documentation - Keep internal docs private, sync to cloud
-# Public docs (README.md, SECURITY_VERIFICATION.md) are in project root
-docs/*
+# Only publish the documentation tree and its build files. Other local notes stay private.
+/docs/*
+!/docs/README.md
+!/docs/quickstart_en.md
+!/docs/quickstart_de.md
+!/docs/guide/
+!/docs/_preview/
+!/docs/_static/
+!/docs/_templates/
+!/docs/tools/
+!/docs/versions/
+!/docs/build_rtd.py
+!/docs/conf.py
+!/docs/edition.py
+!/docs/preview.cmd
+!/docs/preview.py
+!/docs/requirements.txt
 
 # Windows metadata
 Thumbs.db

@@ -7,18 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-**In development** · 0.6.1a1
+**Current pre-release** · [0.6.1a1](https://github.com/markuskiller/vba-edit/releases/tag/v0.6.1a1) · 2026-12-21
 
 This section covers all changes since [0.6.0](https://github.com/markuskiller/vba-edit/releases/tag/v0.6.0).
 
 ### Changed
 
-- With Rubberduck folders, a pattern without a slash matches only module and file names. In 0.6.0, `--include "Util*"` could also select every file in `Utils` during import or watching. Use `--include "Utils/*"` for that folder or `--exclude "Tests/*"` to skip a folder.
-- Ctrl+C during `export`, `import`, `references` or `check` now returns 130. In `edit` it ends the session normally. A declined interactive export still returns 0. A missing or declined non-interactive confirmation returns 1.
+- **Review saved filters before importing or editing with Rubberduck folders.** Patterns without a slash now match only module and file names. In 0.6.0, `--exclude "Vendor*"` could also skip `Vendor/Parser.bas`. Use `--exclude "Vendor*" "Vendor/*"` to keep both the name and folder exclusions. Likewise, `--include "Util*"` could select files under `Utils` during import or watching. Use `--include "Utils/*"` for that folder.
+- Ctrl+C during `export` or `import` now returns 130 instead of 0. Interrupting `references` or `check` also returns 130. Stopping a clean `edit` session still returns 0. Bidirectional sessions with unresolved changes return 1. A declined interactive export still returns 0. A missing or declined non-interactive confirmation returns 1.
 - `check` returns 1 on failure. `check all` lists missing applications as skipped and returns 1 if none are installed or any installed application fails.
 - Commands now stop before opening a document if the TOML file is empty or contains unsupported sections, unknown keys or values of the wrong type. UTF-8 files with a byte order mark are accepted.
 - `references import --sync` requires a references list or a recognisable empty vba-edit export. Use `references = []` to explicitly request removal of all non-default references. Sync validates every entry before changing references. A version difference keeps the installed library, reports both versions and blocks removals with exit code 1. With `--force-overwrite` or `force_overwrite = true` under `[references]`, sync warns and proceeds. This also allows removals of default references and sync from filtered exports. A failed addition always prevents removals.
-- The English and German handbooks distinguish pre-release installs from TestPyPI and stable installs from PyPI. The verification guide explains SmartScreen warnings for unsigned executables, when to stop and how to verify a release. The security contact has been corrected.
+- The English and German upgrade guides cover changes since 0.5.1, including migration examples for filters and script exit codes. Installation instructions distinguish pre-releases on TestPyPI from stable versions on PyPI. The verification guide explains SmartScreen warnings for unsigned executables, when to stop and how to verify a release. The security contact has been corrected.
 
 ### Fixed
 

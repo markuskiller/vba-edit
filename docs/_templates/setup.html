@@ -1,0 +1,16 @@
+{% set label = "Deine Umgebung" if german else "Your setup" -%}
+<div class="setup" role="group" aria-label="{{ label }}">
+  <span class="setup-label">{{ label }}</span>
+  <span class="seg" role="group" aria-label="{{ 'Office-Anwendung' if german else 'Office application' }}">
+    <button type="button" data-tool="excel"><i class="dot"></i>Excel</button>
+    <button type="button" data-tool="word"><i class="dot"></i>Word</button>
+    <button type="button" data-tool="powerpoint"><i class="dot"></i>PowerPoint</button>
+    <button type="button" data-tool="access"><i class="dot"></i>Access</button>
+  </span>
+  <span class="seg" role="group" aria-label="{{ 'Aufruf' if german else 'How you run the tool' }}">
+    <button type="button" data-run="uvx">uvx</button>
+    <button type="button" data-run="installed">{{ "installiert" if german else "installed" }}</button>
+    <button type="button" data-run="exe">.exe</button>
+  </span>
+  <span class="setup-hint">{% if german %}Die Befehle passen sich deiner Auswahl an. Die Aufzeichnungen zeigen Excel.{% elif quickstart %}The commands below follow your choice. The recordings were made with Excel.{% else %}Commands follow your choice. Recordings were made with Excel.{% endif %}</span>
+</div>

@@ -7,7 +7,7 @@ Always use this exact owner/name for all `gh` CLI calls — never guess or deriv
 
 vba-edit 0.6.x provides Windows command-line tools for Excel, Word, PowerPoint and Access.
 The shared command parser and handlers are in `src/vba_edit/`. Check the actual parser and
-handbook for application-specific options and limitations.
+documentation for application-specific options and limitations.
 
 - `export` and `import` transfer VBA modules between Office and source files.
 - `edit` exports missing files and watches for changes to import. Experimental
@@ -15,8 +15,8 @@ handbook for application-specific options and limitations.
 - `--include` and `--exclude` filter modules. `--rubberduck-folders` uses VBA folder annotations.
 - `references` manages project references. `check` tests VBA project access.
 - `config-gen` opens the configuration generator. The CLI reads TOML settings with `--conf`.
-- Keep the English and Swiss Standard German handbook sources in `website/public/` and
-  `website/handbook/de/` aligned. See `website/handbook/README.md` for build instructions.
+- Keep the English and Swiss Standard German chapters in `docs/guide/en/` and `docs/guide/de/`
+  aligned, along with `docs/quickstart_en.md` and `docs/quickstart_de.md`. See `docs/README.md` for build instructions.
 
 ## General Instructions
 
@@ -40,7 +40,7 @@ uv venv .venv
 uv pip install -e ".[dev]"
 .\.venv\Scripts\Activate.ps1
 ruff check --no-fix
-ruff format --check src tests .github/scripts website create_binaries.py
+ruff format --check src tests .github/scripts docs create_binaries.py
 python -m pytest -m "not integration and not gui" -v
 python -m pytest -m "not integration and not gui" -v tests/test_cli_common.py
 ```
@@ -146,11 +146,11 @@ When updating CHANGELOG.md:
 ## Documentation Strategy
 
 ### Current Approach
-- **Public handbook** on [Read the Docs](https://vba-edit.readthedocs.io/) for 0.5.1 and later. Keep English and Swiss Standard German pages in sync, including interactive examples.
-- **Keep development docs private**: Testing guides, build processes, and internal documentation remain in local/gitignored `docs/` folder
+- **Public documentation** on [Read the Docs](https://vba-edit.readthedocs.io/) for 0.5.1 and later. Keep English and Swiss Standard German pages in sync, including interactive examples.
+- Keep private notes in the git-ignored `_workbench/` folder. The guide and quickstarts under `docs/` are public.
 
 ### Public Documentation (What to Include)
-- ✅ **README.md**: Quick start and links to the handbook
+- ✅ **README.md**: Quick start and links to the documentation
 - ✅ **CLI help messages**: Well-organized, grouped options with examples
 - ✅ **CHANGELOG.md**: User-focused release notes
 - ✅ **SECURITY.md**: Security policy and vulnerability reporting
@@ -204,7 +204,7 @@ candidate. Git tags prefix the package version with `v`.
 
 ### Release Process
 - Pre-releases go through `dev` branch
-- Keep one rolling pre-release active. Remove superseded GitHub pre-release listings before publishing the next one. Keep their Git tags. Verify that only the current pre-release is public and the latest stable release is unchanged.
+- Keep one rolling pre-release active. Publish the new GitHub pre-release and verify that it is live before removing superseded pre-release listings. Keep their Git tags. Verify that only the current pre-release is public and the latest stable release is unchanged.
 - Keep all alpha, beta and RC changes together under [Unreleased]. Update the current pre-release link and date in place. Give this section its final version heading when the stable release ships.
 - Stable releases merge `dev` → `main`
 - Always update `pyproject.toml` version before release

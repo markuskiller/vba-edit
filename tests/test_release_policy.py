@@ -63,13 +63,13 @@ def test_release_script_changes_trigger_ci(name):
 
 def test_handbook_checks_commands_on_windows():
     tests = workflow("test.yaml")
-    assert "python website/tools/check_commands.py" in tests
+    assert "python docs/tools/check_commands.py" in tests
     assert "codex/sphinx-handbook-preview" not in workflow("handbook-preview.yml")
 
 
 def test_format_check_covers_build_and_release_scripts():
     command = next(line for line in workflow("lint.yaml").splitlines() if "ruff format --check" in line)
-    assert {".github/scripts", "website", "create_binaries.py"} <= set(command.split())
+    assert {".github/scripts", "docs", "create_binaries.py"} <= set(command.split())
 
 
 def release(**changes):
@@ -278,7 +278,7 @@ def test_sync_wrapper_version_pin_and_changelog(gate, tmp_path, version):
     [("dev", "dev"), ("v0.6.1", "0.6.1"), ("prerelease", "0.6.1a1"), ("0.6.1.dev1", None), ("stable", None)],
 )
 def test_build_edition_requires_recognised_ref(ref, expected):
-    from website.handbook.edition import resolve_edition
+    from docs.edition import resolve_edition
 
     if expected:
         assert resolve_edition(ref, "0.6.1a1") == expected

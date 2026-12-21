@@ -4,24 +4,26 @@ on:
   push:
     branches: [dev, main]
     paths-ignore:
-      - '**.md'
+      - '*.md'
+      - 'packages/**/*.md'
       - 'CHANGELOG.md'
       - 'README.md'
       - 'AUTHORS.md'
       - 'LICENSE'
-      - 'docs/**'
+      - 'docs/README.md'
       - '.github/**'
       - '!.github/workflows/**'
       - '!.github/scripts/**'
   pull_request:
     branches: [dev, main]
     paths-ignore:
-      - '**.md'
+      - '*.md'
+      - 'packages/**/*.md'
       - 'CHANGELOG.md'
       - 'README.md'
       - 'AUTHORS.md'
       - 'LICENSE'
-      - 'docs/**'
+      - 'docs/README.md'
       - '.github/**'
       - '!.github/workflows/**'
       - '!.github/scripts/**'
@@ -58,9 +60,9 @@ jobs:
           pip-audit
 
       # The real CLI parsers used in this check import pywin32.
-      - name: Check handbook commands and config keys
+      - name: Check documentation commands and config keys
         if: matrix.python-version == '3.13'
-        run: python website/tools/check_commands.py
+        run: python docs/tools/check_commands.py
 
       - name: Run Pytest
         timeout-minutes: 15  # Prevent runaway tests from blocking CI

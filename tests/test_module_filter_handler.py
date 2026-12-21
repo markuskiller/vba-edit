@@ -176,6 +176,24 @@ class TestModuleFilterWatch:
         handled = sorted(call.args[1].name for call in handler._handle_vba_change.call_args_list)
         assert handled == ["Module1.bas", "Module2.bas"]
 
+    @pytest.mark.parametrize(
+        "exclude,expected",
+        [
+            (["Vendor*"], ["Main.bas", "Parser.bas"]),
+            (["Vendor*", "Vendor/*"], ["Main.bas"]),
+        ],
+    )
+    def test_name_and_folder_exclusions_on_delete(self, temp_dir, exclude, expected):
+        handler = _import_handler(temp_dir, use_rubberduck_folders=True, exclude=exclude)
+        handler._handle_vba_change = Mock()
+        changes = {
+            (Change.deleted, str(temp_dir / name)) for name in ("VendorParser.bas", "Vendor/Parser.bas", "Main.bas")
+        }
+
+        handler._process_changes_batch(changes, "test_refs.toml", False, time.time(), 5, {".bas"})
+
+        assert sorted(call.args[1].name for call in handler._handle_vba_change.call_args_list) == expected
+
     def test_watcher_without_filter_handles_everything(self, temp_dir):
         handler = _import_handler(temp_dir)
         handler._handle_vba_change = Mock()

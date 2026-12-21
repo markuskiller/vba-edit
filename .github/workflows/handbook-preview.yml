@@ -6,20 +6,14 @@ on:
     paths:
       - '.readthedocs.yaml'
       - 'pyproject.toml'
-      - 'website/handbook/**'
-      - 'website/public/**'
-      - 'website/tools/check_site.py'
-      - 'website/versions/0.5.1/**'
+      - 'docs/**'
       - '.github/workflows/handbook-preview.yml'
   pull_request:
     branches: [dev, main]
     paths:
       - '.readthedocs.yaml'
       - 'pyproject.toml'
-      - 'website/handbook/**'
-      - 'website/public/**'
-      - 'website/tools/check_site.py'
-      - 'website/versions/0.5.1/**'
+      - 'docs/**'
       - '.github/workflows/handbook-preview.yml'
   workflow_dispatch:
 
@@ -40,36 +34,36 @@ jobs:
         with:
           python-version: '3.13'
           cache: pip
-          cache-dependency-path: website/handbook/requirements.txt
-      - name: Install handbook dependencies
-        run: python -m pip install -r website/handbook/requirements.txt
+          cache-dependency-path: docs/requirements.txt
+      - name: Install documentation dependencies
+        run: python -m pip install -r docs/requirements.txt
       - name: Check source pages and interactive scripts
         run: |
-          python website/tools/check_site.py
-          node --check website/handbook/_static/handbook.js
-          node --check website/handbook/_preview/picker.js
+          python docs/tools/check_site.py
+          node --check docs/_static/handbook.js
+          node --check docs/_preview/picker.js
       - name: Check English and German Read the Docs builds
         env:
           READTHEDOCS_GIT_IDENTIFIER: dev
           READTHEDOCS_VERSION: latest
-        run: python website/handbook/build_rtd.py --both
-      - name: Check both handbooks against the version in pyproject.toml
+        run: python docs/build_rtd.py --both
+      - name: Check both languages against the version in pyproject.toml
         env:
           READTHEDOCS_GIT_IDENTIFIER: prerelease
           READTHEDOCS_VERSION: prerelease
-        run: python website/handbook/build_rtd.py --both
+        run: python docs/build_rtd.py --both
       - name: Test interactive examples and search in Chromium
         run: |
           python -m pip install playwright==1.64.0
           python -m playwright install --with-deps --only-shell chromium
-          python website/handbook/check_browser.py
-          READTHEDOCS_VERSION=prerelease python website/handbook/check_browser.py
+          python docs/tools/check_browser.py
+          READTHEDOCS_VERSION=prerelease python docs/tools/check_browser.py
       - name: Build both Sphinx editions and check links and examples
-        run: python website/handbook/preview.py
+        run: python docs/preview.py
       - name: Save the static preview
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vba-edit-handbook
-          path: build/handbook/html/
+          path: build/docs/html/
           retention-days: 7
           if-no-files-found: error

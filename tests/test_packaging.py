@@ -19,9 +19,13 @@ def test_readme_picture_sources_work_outside_the_repository():
     assert sources
     for url in sources:
         assert url.startswith("https://"), url
-        if "/website/" in url:
-            assert re.search(r"/[0-9a-f]{40}/website/", url)
-            assert (ROOT / "website" / url.split("/website/", 1)[1]).is_file(), url
+        if url.startswith("https://raw.githubusercontent.com/markuskiller/vba-edit/"):
+            pinned = re.search(r"/[0-9a-f]{40}/(.+)$", url)
+            assert pinned, url
+            # Published README images are pinned to a commit from before the docs move.
+            asset = pinned[1].replace("website/handbook/_static/", "docs/_static/")
+            asset = asset.replace("website/public/assets/", "docs/_static/").replace("website/public/", "docs/_static/")
+            assert asset.startswith("docs/_static/") and (ROOT / asset).is_file(), url
 
 
 def test_setuptools_floor_supports_spdx():
