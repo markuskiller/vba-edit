@@ -60,13 +60,13 @@ by the unit tests named after it, including `tests/test_component_replacement.py
 
 Both scripts drive a real Excel on this machine, with "Trust access to the VBA project object model" enabled.
 They work on a throwaway copy of the sample workbook in a new directory you name, and Excel windows open and
-close on the desktop while they run. Use the project's development environment.
+close on the desktop while they run. Use the project's development environment. The screenshot tool also requires Pillow.
 
 ```powershell
 cd docs/tools
 python record_casts.py C:\Temp\casts-run-1              # all scenes, about five minutes
 python record_casts.py C:\Temp\casts-run-2 edit git     # only these scenes; the others are kept
-python capture_screenshots.py C:\Temp\shots-run-1
+uv run --no-project --with pillow --with ../.. python capture_screenshots.py C:\Temp\shots-run-1
 ```
 
 - The recordings are the real output of the commands. The recorder changes two things only: the working

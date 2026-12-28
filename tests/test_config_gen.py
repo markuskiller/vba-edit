@@ -5,7 +5,6 @@ Coverage strategy
 - ``build_toml()`` — pure function, no Tk required, runs in all environments
   including CI.  Covers every branch: paths, encoding modes, header modes,
   bool flags, references section.
-- ``_require_ttkbootstrap()`` — patched, no Tk required.
 - CLI smoke test — ``excel-vba config-gen --help`` via subprocess; no window.
 - GUI smoke tests (``@pytest.mark.gui``) — create and immediately destroy a
   real ``ConfigGenApp`` window.  Skipped in CI (``CI=true`` env var).
@@ -13,9 +12,8 @@ Coverage strategy
 
 from __future__ import annotations
 
+import gc
 import os
-import runpy
-import sys
 import tomllib
 from unittest.mock import Mock, patch
 
@@ -401,36 +399,6 @@ def test_quoted_globs_allow_spaces_and_commas():
 
 
 # ---------------------------------------------------------------------------
-# _require_ttkbootstrap
-# ---------------------------------------------------------------------------
-
-
-def test_require_ttkbootstrap_passes_when_installed() -> None:
-    from vba_edit.config_gen import _require_ttkbootstrap
-
-    with patch("vba_edit.config_gen._HAS_TTKBOOTSTRAP", True):
-        _require_ttkbootstrap()  # should not raise
-
-
-def test_require_ttkbootstrap_exits_when_missing() -> None:
-    from vba_edit.config_gen import _require_ttkbootstrap
-
-    with patch("vba_edit.config_gen._HAS_TTKBOOTSTRAP", False):
-        with pytest.raises(SystemExit) as exc_info:
-            _require_ttkbootstrap()
-    assert exc_info.value.code == 1
-
-
-def test_missing_ttkbootstrap_prints_install_hint(capsys):
-    import vba_edit.config_gen
-
-    with patch.dict(sys.modules, {"ttkbootstrap": None}), pytest.raises(SystemExit) as stopped:
-        runpy.run_path(vba_edit.config_gen.__file__, run_name="__main__")
-    assert stopped.value.code == 1
-    assert "pip install ttkbootstrap" in capsys.readouterr().err
-
-
-# ---------------------------------------------------------------------------
 # CLI smoke test — config-gen --help (no window opened)
 # ---------------------------------------------------------------------------
 
@@ -452,20 +420,21 @@ def test_config_gen_help(app_cmd: str) -> None:
 
 @pytest.mark.gui
 @pytest.mark.skipif(_CI, reason="Skipped in CI (no interactive display)")
-def test_config_gen_app_creates_and_destroys() -> None:
-    """ConfigGenApp must instantiate, generate TOML, and destroy without errors.
-
-    NOTE: Only one ttkbootstrap window can be created per process — the style
-    registry is not re-initialized after destroy().  A single 'excel' instance
-    covers the shared build path; app-specific branches are covered by
-    build_toml() unit tests above.
-    """
-    from vba_edit.config_gen import ConfigGenApp
-
-    gui = ConfigGenApp(app="excel")
+@pytest.mark.parametrize("app", [None, *APP_TITLES])
+def test_config_gen_app_creates_and_destroys(app: str | None) -> None:
+    """Each app should open independently and update both sections of the preview."""
+    gui = ConfigGenApp(app=app)
     try:
-        assert "[general]" in gui._generate_toml()
+        gui.update_idletasks()
+        assert ("xlwings" in gui._bool_vars) == (app == "excel")
         gui._bool_vars["verbose"].set(True)
-        assert tomllib.loads(gui._generate_toml())["general"]["verbose"] is True
+        gui.nb.select(1)
+        gui._refs_bool_vars["no_custom"].set(True)
+        preview = tomllib.loads(gui.preview_text.get("1.0", "end"))
+        assert preview["general"]["verbose"] is True
+        assert preview["references"]["no_custom"] is True
     finally:
         gui.destroy()
+        # Release the Tcl interpreter before another test initializes Tk.
+        del gui
+        gc.collect()
