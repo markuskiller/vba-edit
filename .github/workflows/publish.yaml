@@ -14,6 +14,10 @@ on:
         required: true
         type: string
 
+# Also cover wrapper subprojects and recovery builds from older tags.
+env:
+  UV_EXCLUDE_NEWER: "7 days"
+
 permissions:
   contents: read       # Required to checkout code
   id-token: write      # Required for Trusted Publishers (OIDC)
@@ -42,15 +46,19 @@ jobs:
 
     - name: Install uv
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version-file: .github/uv/requirements.txt
+
+    - name: Audit the locked package environment
+      run: |
+        uv sync --locked --group release --no-install-project
+        uv run --no-sync pip-audit
 
     - name: Build the package
-      run: uv build
+      run: uv build --no-build-isolation --python .venv/bin/python
 
     - name: Verify package
-      run: uv run --with twine twine check dist/*
-
-    - name: Security audit
-      run: uv run --with pip-audit pip-audit
+      run: .venv/bin/twine check dist/*
 
     - name: Publish to Test PyPI
       if: github.event.release.prerelease == true
@@ -81,21 +89,28 @@ jobs:
 
     - name: Install uv
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version-file: .github/uv/requirements.txt
 
     - name: Sync satellite versions to release tag
       run: python .github/scripts/check_release.py --sync-wrappers
+
+    - name: Audit locked wrapper build tools
+      run: |
+        uv sync --locked --only-group release
+        uv run --no-sync pip-audit
 
     - name: Build satellite packages
       run: |
         mkdir -p satellite-dist
         for pkg in $SATELLITE_PKGS; do
           rm -rf packages/$pkg/dist
-          uv build packages/$pkg
+          uv build --no-build-isolation --python "$PWD/.venv/bin/python" packages/$pkg
           cp packages/$pkg/dist/* satellite-dist/
         done
 
     - name: Verify satellite packages
-      run: uv run --with twine twine check satellite-dist/*
+      run: .venv/bin/twine check satellite-dist/*
 
     - name: Publish satellites to Test PyPI
       if: github.event.release.prerelease == true
@@ -158,21 +173,30 @@ jobs:
 
     - name: Install uv
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version-file: gate/.github/uv/requirements.txt
 
     - name: Sync satellite versions to release version
       run: python ../gate/.github/scripts/check_release.py --sync-wrappers
+
+    - name: Audit locked wrapper build tools
+      working-directory: gate
+      run: |
+        python .github/scripts/check_lock.py
+        uv sync --locked --only-group release
+        uv run --no-sync pip-audit
 
     - name: Build satellite packages
       run: |
         mkdir -p satellite-dist
         for pkg in $SATELLITE_PKGS; do
           rm -rf packages/$pkg/dist
-          uv build packages/$pkg
+          uv build --no-build-isolation --python "$PWD/../gate/.venv/bin/python" packages/$pkg
           cp packages/$pkg/dist/* satellite-dist/
         done
 
     - name: Verify satellite packages
-      run: uv run --with twine twine check satellite-dist/*
+      run: ../gate/.venv/bin/twine check satellite-dist/*
 
     - name: Publish satellites to PyPI
       uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

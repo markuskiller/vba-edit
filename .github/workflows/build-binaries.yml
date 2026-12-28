@@ -44,15 +44,16 @@ jobs:
 
     - name: Install uv
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      
-    - name: Install dependencies
-      run: |
-        uv sync --extra dev
-        
+      with:
+        version-file: .github/uv/requirements.txt
+        python-version: ${{ env.PYTHON_VERSION }}
+
+    - name: Install locked build dependencies
+      run: uv sync --locked --group binary --no-build-isolation-package vba-edit
+
     - name: Build binaries with PyInstaller
-      run: |
-        uv run python create_binaries.py
-        
+      run: uv run --no-sync python create_binaries.py
+
     - name: List built binaries
       run: |
         Get-ChildItem -Path dist -Recurse -File | Select-Object FullName, Length
@@ -67,7 +68,8 @@ jobs:
     
     - name: Generate SBOM (Software Bill of Materials)
       run: |
-        uv export --format requirements-txt > dist/SBOM.txt
+        uv export --locked --no-emit-project --format requirements-txt --output-file dist/SBOM.txt
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         echo "Build Information:" >> dist/SBOM.txt
         echo "Build Date: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss UTC')" >> dist/SBOM.txt
         echo "Python Version: ${{ env.PYTHON_VERSION }}" >> dist/SBOM.txt

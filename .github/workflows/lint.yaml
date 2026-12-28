@@ -9,9 +9,6 @@ on:
         - 'README.md'
         - 'AUTHORS.md'
         - 'LICENSE'
-        - '.github/**'
-        - '!.github/workflows/**'
-        - '!.github/scripts/**'
     pull_request:
       branches: [dev]
       paths-ignore:
@@ -20,9 +17,6 @@ on:
         - 'README.md'
         - 'AUTHORS.md'
         - 'LICENSE'
-        - '.github/**'
-        - '!.github/workflows/**'
-        - '!.github/scripts/**'
     workflow_call:
     workflow_dispatch:
 
@@ -37,16 +31,19 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
-          cache: 'pip'
+      - name: Check locked artifact ages
+        run: python .github/scripts/check_lock.py
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version-file: .github/uv/requirements.txt
+          python-version: '3.13'
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install ruff
+      - name: Install locked lint tools
+        run: uv sync --locked --extra dev --no-install-project
 
       - name: Run Ruff
-        # --no-fix: pyproject sets fix = true for local use; CI must report, not repair
-        run: ruff check --no-fix --output-format=github
+        run: uv run --no-sync ruff check --no-fix --output-format=github
 
       - name: Check formatting
-        run: ruff format --check src tests .github/scripts docs create_binaries.py
+        run: uv run --no-sync ruff format --check src tests .github/scripts docs create_binaries.py

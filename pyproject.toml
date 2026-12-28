@@ -35,6 +35,7 @@ dependencies = [
 dev = [
     "ruff",
     "pytest",
+    "pyyaml",
     "pytest-cov>=4.0.0",
     "pytest-timeout>=2.0.0",
     "twine",
@@ -43,6 +44,15 @@ dev = [
     "filelock>=4.2.1",       # Security floor: the 2026 filelock advisories are fixed in 4.2.1
 ]
 all = ["xlwings>=0.28.0"]
+
+[tool.uv]
+exclude-newer = "7 days"
+
+[dependency-groups]
+backend = ["setuptools>=77.0.3", "wheel"]
+binary = ["pyinstaller", {include-group = "backend"}]
+release = ["twine", {include-group = "backend"}, {include-group = "audit"}]
+audit = ["pip-audit", "pip"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

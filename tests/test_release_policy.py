@@ -3,13 +3,17 @@
 import io
 import json
 import re
+import runpy
 import sys
+import tomllib
+from datetime import UTC, datetime, timedelta
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 
 import pytest
+import yaml
 
 GITHUB = Path(__file__).resolve().parents[1] / ".github"
 SCRIPT = GITHUB / "scripts" / "check_release.py"
@@ -19,6 +23,66 @@ TAG = "v0.6.1a1"
 
 def workflow(name):
     return (GITHUB / "workflows" / name).read_text(encoding="utf-8")
+
+
+def test_lock_age_checks_every_artifact_including_late_wheels():
+    check_lock = runpy.run_path(str(GITHUB / "scripts" / "check_lock.py"))["check_lock"]
+    now = datetime(2026, 12, 28, 12, tzinfo=UTC)
+    cutoff = now - timedelta(days=7)
+    package = {
+        "name": "example",
+        "version": "1.0",
+        "source": {"registry": "https://pypi.org/simple"},
+        "sdist": {"upload-time": cutoff.isoformat()},
+        "wheels": [{"upload-time": cutoff.isoformat()}],
+    }
+    lock = {"package": [{"source": {"editable": "."}}, package]}
+    check_lock(lock, now)
+    package["wheels"].append({"upload-time": (cutoff + timedelta(seconds=1)).isoformat()})
+    with pytest.raises(ValueError, match="example==1.0 is too new"):
+        check_lock(lock, now)
+
+
+def test_committed_lock_has_dated_artifacts():
+    check_lock = runpy.run_path(str(GITHUB / "scripts" / "check_lock.py"))["check_lock"]
+    with (GITHUB.parent / "uv.lock").open("rb") as stream:
+        check_lock(tomllib.load(stream), datetime.now(UTC))
+
+
+def commands(name, job):
+    steps = yaml.safe_load(workflow(name))["jobs"][job]["steps"]
+    return [
+        line.strip()
+        for step in steps
+        if "if" not in step
+        for line in step.get("run", "").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+
+
+def test_binaries_use_the_audited_lock_without_resolving_again():
+    tests = commands("test.yaml", "testing")
+    sync = next(line for line in tests if line.startswith("uv sync --locked"))
+    assert "--group binary" in sync
+    assert (
+        tests.index("python .github/scripts/check_lock.py")
+        < tests.index(sync)
+        < tests.index("uv run --no-sync pip-audit")
+    )
+    binaries = commands("build-binaries.yml", "build-binaries")
+    install = next(line for line in binaries if line.startswith("uv sync --locked --group binary"))
+    assert binaries.index(install) < binaries.index("uv run --no-sync python create_binaries.py")
+    assert any(line.startswith("uv export --locked") for line in binaries)
+
+
+@pytest.mark.parametrize("job", ["publish", "publish-satellites", "publish-satellites-manual"])
+def test_release_builds_use_audited_backends(job):
+    lines = commands("publish.yaml", job)
+    sync = next(line for line in lines if line.startswith("uv sync --locked"))
+    assert "group release" in sync
+    build = next(line for line in lines if line.startswith("uv build "))
+    assert "--no-build-isolation" in build and "--python" in build
+    assert lines.index(sync) < lines.index("uv run --no-sync pip-audit") < lines.index(build)
 
 
 def publish_job(name):
@@ -54,11 +118,11 @@ def test_manual_recovery_builds_tagged_sources_with_current_gate():
 
 
 @pytest.mark.parametrize("name", ["lint.yaml", "test.yaml"])
-def test_release_script_changes_trigger_ci(name):
-    triggers = workflow(name).split("paths-ignore:")[1:]
-    assert len(triggers) == 2
-    for trigger in triggers:
-        assert trigger.index("!.github/scripts/**") > trigger.index(".github/**")
+def test_release_script_and_uv_changes_trigger_ci(name):
+    triggers = yaml.load(workflow(name), Loader=yaml.BaseLoader)["on"]
+    for event in ("push", "pull_request"):
+        assert "paths" not in triggers[event]
+        assert all(".github" not in pattern for pattern in triggers[event]["paths-ignore"])
 
 
 def test_handbook_checks_commands_on_windows():

@@ -181,7 +181,8 @@ as the default and leave the separate `0.5.1` archive active in both languages.
 ### Rolling pre-release
 
 1. Update the version in the root `pyproject.toml` and in the Excel, Word, PowerPoint and Access
-   wrappers. Check both languages and the single **Unreleased** changelog section. To preview the
+   wrappers. Run `uv lock` and commit the updated root lockfile with the version change.
+   Check both languages and the single **Unreleased** changelog section. To preview the
    exact installation commands offline, set both `READTHEDOCS_GIT_IDENTIFIER` and
    `READTHEDOCS_VERSION` to `prerelease` and run the build above with `--both`. Wait for the checks on `dev`.
 2. Publish a GitHub **pre-release** with a new tag such as `v0.6.1a2` targeting the current
