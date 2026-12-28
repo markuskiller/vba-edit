@@ -13,7 +13,7 @@ This section covers all changes since [0.6.0](https://github.com/markuskiller/vb
 
 ### Changed
 
-- **0.6.1a5** — The English and German handbooks use a shared Python installation script in CI and on Read the Docs. The application is unchanged from 0.6.1a3.
+- **Config Generator** uses Tkinter with a dark theme and standard checkboxes. Fresh installations no longer pull in Pillow or ttkbootstrap.
 
 - **Review saved filters before importing or editing with Rubberduck folders.** Patterns without a slash now match only module and file names. In 0.6.0, `--exclude "Vendor*"` could also skip `Vendor/Parser.bas`. Use `--exclude "Vendor*" "Vendor/*"` to keep both the name and folder exclusions. Likewise, `--include "Util*"` could select files under `Utils` during import or watching. Use `--include "Utils/*"` for that folder.
 - Ctrl+C during `export` or `import` now returns 130 instead of 0. Interrupting `references` or `check` also returns 130. Stopping a clean `edit` session still returns 0. Bidirectional sessions with unresolved changes return 1. A declined interactive export still returns 0. A missing or declined non-interactive confirmation returns 1.
@@ -36,7 +36,14 @@ This section covers all changes since [0.6.0](https://github.com/markuskiller/vb
 - `references` shows help when invoked alone and accepts common options before its subcommand, including `-r` for export and import. Help, console output and logs preserve literal brackets in options, paths and Windows errors. Word and PowerPoint examples use macro-enabled formats.
 - Corrected handbook guidance on xlwings, configuration and UserForm headers, and pinned README images to a specific commit.
 
+### Security
+
+- Windows builds use a committed `uv.lock`. CI checks distribution ages against a seven-day minimum and audits installed dependencies. Package builds and wrapper recovery use audited build tools. Dependabot proposes weekly updates with a seven-day cooldown for routine Python version updates.
+- pip and uvx continue to resolve compatible dependencies in the user's environment. Only the documentation screenshot tool uses Pillow.
+
 ### Maintenance
+
+- The English and German handbooks share a Python installation script in CI and on Read the Docs. The `latest` edition follows `dev` independently of the published preview.
 
 - Package and Windows binary builds share release checks. Manual wrapper recovery uses the published tag. Successive pre-releases can update the handbook branch, and handbook builds report GitHub verification failures.
 - Aligned changelog links with release tags and shipped licence files in each wrapper. Source archives omit the incomplete test suite. The wheel ships security and author documents separately from licences. Binary builds require a project version and leave the licence file unchanged.
@@ -85,10 +92,10 @@ This section covers all changes since [0.6.0](https://github.com/markuskiller/vb
 - **Help text**: the "early release" warning became "Beta software: back up important files before use", and the usage synopses list `--skip-empty` and `--with-references`
 
 - **Python 3.10 is no longer supported**: Python 3.10 reached end of life on 2026-10-01; the minimum supported version is now Python 3.11
-  - The fixed `filelock` releases (see Security) require Python 3.11 or later, so Python 3.10 could no longer pass the security audit
+  - The fixed Pillow and `filelock` releases (see Security) require Python 3.11 or later, so Python 3.10 could no longer pass the security audit
   - The `tomli` backport is no longer a dependency; configuration and reference files are read with the standard library's `tomllib`
 
-- **Config Generator** now uses Python's built-in Tkinter with a dark theme, standard checkboxes and a single column of behavior options.
+- **Config Generator requires `ttkbootstrap` 2.2.4 or later** (previously 1.10.0): it remains part of the standard install
 
 - **Config Generator Version Display**: The Config Generator now shows the active vba-edit version in the window title, header, TOML preview, and saved configuration files
 
@@ -173,10 +180,9 @@ This section covers all changes since [0.6.0](https://github.com/markuskiller/vb
 
 ### Security
 
-- **Build dependencies (0.6.1a3)** — Windows builds use a committed `uv.lock`. CI rejects locked Python distributions less than seven days old and audits the installed dependencies. Package builds and wrapper recovery also use audited, locked build tools. Dependabot proposes weekly updates with a seven-day cooldown for routine Python version updates.
-- **Installation** — pip and uvx still resolve compatible dependencies in your environment. No configuration changes are needed when upgrading from 0.6.1a2.
-
-- **Removed Pillow and `ttkbootstrap` from runtime dependencies**. Only the documentation screenshot tool still uses Pillow.
+- **Pillow advisories via `ttkbootstrap`**: Pillow 12.x is affected by advisories fixed only in Pillow 13.0.0 (released 2026-10-16), which older `ttkbootstrap` releases excluded with a `pillow<13` pin
+  - `ttkbootstrap` 2.2.4 lifted the pin ([ttkbootstrap#1350](https://github.com/israel-dryer/ttkbootstrap/pull/1350)); vba-edit now requires `ttkbootstrap>=2.2.4` and `pillow>=13.0.0`, so an upgrade always brings in the fixed Pillow
+  - vba-edit never opens user-supplied images; Pillow is only used by `ttkbootstrap` for its own bundled theme assets, so the practical exposure was low
 
 - **`filelock` advisories (development dependency)**: the minimum is raised to `filelock` 4.2.1, the first release with the fixes
 

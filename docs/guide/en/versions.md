@@ -5,11 +5,11 @@
 ~~~
 
 ~~~{raw} html
-<p>From 0.6.1a2, the <a href="config-gen.html">Config Generator</a> uses standard Tkinter checkboxes in a dark theme. Existing TOML files work as before. A fresh install no longer pulls in Pillow or ttkbootstrap.</p>
+<p>In 0.6.1, the <a href="config-gen.html">Config Generator</a> uses standard Tkinter checkboxes in a dark theme. Existing TOML files work as before. A fresh install no longer pulls in Pillow or ttkbootstrap.</p>
 ~~~
 
 ~~~{raw} html
-<p>From 0.6.1a3, the Windows build uses locked Python dependencies. CI checks that the distributions are at least seven days old and audits the installed packages for known vulnerabilities. If you use pip or uvx, your installer still selects compatible versions. No configuration changes are needed when upgrading from 0.6.1a2.</p>
+<p>In 0.6.1, the Windows build uses locked Python dependencies. CI checks that the distributions are at least seven days old and audits the installed packages for known vulnerabilities. If you use pip or uvx, your installer still selects compatible versions.</p>
 ~~~
 
 (after-a4)=

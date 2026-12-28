@@ -227,8 +227,17 @@ def test_handbook_entrypoint(gate, checkout, monkeypatch):
         handbook.assert_called_once_with("prerelease", TAG[1:], SHA)
 
 
+def test_latest_handbook_follows_dev_without_a_release(gate, monkeypatch):
+    monkeypatch.setenv("READTHEDOCS_VERSION", "latest")
+    gate.check_handbook("dev", TAG[1:], SHA)
+    with pytest.raises(SystemExit) as cancelled:
+        gate.check_handbook("feature/docs", TAG[1:], SHA)
+    assert cancelled.value.code == 183
+
+
 @pytest.mark.parametrize("ref", ["dev", "latest", "v0.6.1", TAG, "feature/docs"])
-def test_branch_push_or_bare_tag_cannot_publish_preview(gate, ref):
+def test_branch_push_or_bare_tag_cannot_publish_preview(gate, ref, monkeypatch):
+    monkeypatch.setenv("READTHEDOCS_VERSION", "prerelease")
     with pytest.raises(SystemExit) as cancelled:
         gate.check_handbook(ref, TAG[1:], SHA)
     assert cancelled.value.code == 183

@@ -68,12 +68,14 @@ def fetch_handbook_release(tag):
 
 
 def check_handbook(ref, version, commit):
-    # The RTD webhook rules normally filter branch pushes before a build starts.
+    # Only the development handbook follows a branch without a published release.
+    if ref == "dev" and os.environ.get("READTHEDOCS_VERSION") == "latest":
+        return
     if ref == "v" + version and re.fullmatch(STABLE, ref) and os.environ["READTHEDOCS_VERSION_TYPE"] == "tag":
         return
     tag = "v" + version
     if ref != "prerelease" or not re.fullmatch(PRERELEASE, tag):
-        sys.exit(183)  # Read the Docs cancellation, including accidental latest builds.
+        sys.exit(183)  # Cancel unexpected refs on Read the Docs.
     # A hand-pushed branch or a bare tag must never publish an unapproved preview.
     release = fetch_handbook_release(tag)
     check_release(release, tag, version, commit)

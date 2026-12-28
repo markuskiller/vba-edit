@@ -165,17 +165,17 @@ Update both languages. Check version numbers, installation sources, download lin
 `badge new` labels. Keep the upgrade guide current and preserve precautions for older versions.
 [Read the Docs configuration](../.readthedocs.yaml) selects the build command for the checked-out ref.
 
-Normal pushes and pull requests can run the local documentation checks in GitHub Actions.
-They do not publish documentation. Keep these enabled rules under **Settings → Automation
+Every push to `dev` should rebuild `latest` in English and German. Pull requests run the local documentation checks. Keep these enabled rules under **Settings → Automation
 rules** in both `vba-edit` and `vba-edit-de`. Use custom matches and leave webhook filters empty.
 
 | Version type | Pattern | Action |
 | --- | --- | --- |
 | Tag | `^v[0-9]+\.[0-9]+\.[0-9]+$` | Trigger build for version |
+| Branch | `^dev$` | Trigger build for version (`latest`) |
 | Branch | `^prerelease$` | Activate version |
 | Branch | `^prerelease$` | Trigger build for version |
 
-The build rules exclude unmatched webhooks. Keep `latest` on its last build. Keep `stable`
+Set the default branch for `latest` to `dev` in both projects. Verify that the latest builds match the pushed commit. Keep `stable`
 as the default and leave the separate `0.5.1` archive active in both languages.
 
 ### Rolling pre-release
@@ -185,16 +185,17 @@ as the default and leave the separate `0.5.1` archive active in both languages.
    Check both languages and the single **Unreleased** changelog section. To preview the
    exact installation commands offline, set both `READTHEDOCS_GIT_IDENTIFIER` and
    `READTHEDOCS_VERSION` to `prerelease` and run the build above with `--both`. Wait for the checks on `dev`.
-2. Publish a GitHub **pre-release** with a new tag such as `v0.6.1a5` targeting the current
-   `dev` commit. A draft, a branch push or a tag alone cannot publish a pre-release.
+2. Draft the next GitHub **pre-release** at the verified `dev` commit. Summarise all changes
+   since the latest stable release. Never refer to previous pre-releases or link to them.
+   Keep only one pre-release public. Remove the superseded GitHub listing while preserving
+   its Git tag, then publish the draft. Check that the stable release remains unchanged.
 3. The publish workflow verifies the tag, package version and branch, uploads the core and
    wrappers to TestPyPI, then fast-forwards the `prerelease` branch to the same commit.
    Never push to `prerelease` by hand.
 4. Check the pre-release label and the pinned TestPyPI wheel in the **Install** chapter of
    `/en/prerelease/` and `/de/prerelease/`. Confirm that the stable commands remain labelled
    separately and that the default examples use the installed package. Both translations
-   share one rolling entry in the picker. Once the new pre-release is live, remove superseded
-   GitHub pre-release listings and keep their Git tags. Verify that only the new pre-release is
+   share one rolling entry in the picker. Verify that only the new pre-release is
    public and the latest stable release is unchanged. Do not activate individual alpha, beta or
    RC tags on Read the Docs.
 
