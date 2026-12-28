@@ -90,6 +90,8 @@ def prepare(edition, src, language="en"):
     src.mkdir(parents=True, exist_ok=True)
     labels = re.compile(r"^\(([\w-]+)\)=$", re.MULTILINE)
     setup = TEMPLATES.get_template("setup.html")
+    repository = "https://github.com/markuskiller/vba-edit/blob"
+    ref = "dev" if edition == "dev" else f"v{edition}"
     anchors = {}
     for slug, page in sources.items():
         body = page.read_text(encoding="utf-8")
@@ -105,8 +107,8 @@ def prepare(edition, src, language="en"):
         if "<!-- setup -->" in body:
             controls = setup.render(german=language == "de", quickstart=slug == "quickstart")
             body = body.replace("<!-- setup -->", raw(controls))
-        ref = "dev" if edition == "dev" else f"v{edition}"
-        body = body.replace("/blob/main/CHANGELOG.md", f"/blob/{ref}/CHANGELOG.md")
+        # Use the verification guide and changelog from the same ref as this handbook.
+        body = body.replace(f"{repository}/main/", f"{repository}/{ref}/")
         if edition != "dev":
             body = body.replace("<!-- edition -->", f" {edition}")
         (src / f"{slug}.md").write_text(body, encoding="utf-8")

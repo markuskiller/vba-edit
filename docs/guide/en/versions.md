@@ -5,7 +5,7 @@
 ~~~
 
 ~~~{raw} html
-<p>In 0.6.1, the <a href="config-gen.html">Config Generator</a> uses standard Tkinter checkboxes in a dark theme. Existing TOML files work as before. A fresh install no longer pulls in Pillow or ttkbootstrap.</p>
+<p>In 0.6.1, the <a href="config-gen.html">Config Generator</a> uses standard Tkinter checkboxes in a dark theme. A fresh install no longer pulls in Pillow or ttkbootstrap. Before you reuse an older TOML file, check the <a href="versions.html#upgrade-config">validation rules</a> and <a href="versions.html#upgrade-filter">module filters</a>.</p>
 ~~~
 
 ~~~{raw} html

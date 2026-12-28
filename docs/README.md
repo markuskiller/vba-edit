@@ -1,7 +1,9 @@
 # vba-edit documentation
 
-Read the published documentation in [English](https://vba-edit.readthedocs.io/) or
-[German](https://vba-edit.readthedocs.io/de/stable/). Both languages use Sphinx, MyST and Shibuya.
+Read the development handbook in [English](https://vba-edit.readthedocs.io/en/latest/) or
+[German](https://vba-edit.readthedocs.io/de/latest/). Both `latest` editions build from `dev`.
+The [English](https://vba-edit.readthedocs.io/en/stable/) and [German](https://vba-edit.readthedocs.io/de/stable/)
+stable editions follow the latest final release.
 
 ## Editing the documentation
 
@@ -58,16 +60,41 @@ by the unit tests named after it, including `tests/test_component_replacement.py
 
 ## Regenerating recordings and screenshots
 
-Both scripts drive a real Excel on this machine, with "Trust access to the VBA project object model" enabled.
-They work on a throwaway copy of the sample workbook in a new directory you name, and Excel windows open and
-close on the desktop while they run. Use the project's development environment. Only the screenshot script needs Pillow. The command below installs it in an isolated environment.
-The handbook builds use the checked-in images.
+### Config Generator
+
+Reuse the checked-in screenshots across releases. Recapture them when the visible controls,
+layout or example changes. Both languages share the same two PNGs. The capture script opens
+the real Tkinter window from this checkout and temporarily hides the version in the title bar,
+heading and TOML preview. Normal launches and saved configurations still include the version.
+
+From the repository root on Windows, run the following with a new work directory. This opens
+only the Config Generator. It needs Tkinter and uses an isolated environment for Pillow.
+
+```powershell
+uv run --with-editable . docs/tools/capture_screenshots.py C:\Temp\config-shots-1 config-gen
+```
+
+1. Inspect [General](_static/img/config-gen.png) and [References](_static/img/config-gen-references.png).
+   Check that the filters, preview and bottom buttons are visible. The current captures use
+   200% Windows scaling on a 2880 × 1806 display.
+2. Check the captions, alternative text and image dimensions in both
+   [English](guide/en/config-gen.md) and [German](guide/de/config-gen.md).
+3. If the General image changed, commit it first. Run
+   `git log -1 --format=%H -- docs/_static/img/config-gen.png` and use that full commit ID
+   in the [project README](../README.md) image link and sources. Commit the README separately
+   so GitHub and PyPI can load the same image. A version bump alone needs no image or pin change.
+
+### Excel recordings and VBA editor
+
+These captures drive Excel with “Trust access to the VBA project object model” enabled.
+Use the project's development environment. The scripts create a throwaway workbook in a new
+directory you name. Excel windows open and close on the desktop while they run.
 
 ```powershell
 cd docs/tools
 python record_casts.py C:\Temp\casts-run-1              # all scenes, about five minutes
 python record_casts.py C:\Temp\casts-run-2 edit git     # only these scenes; the others are kept
-uv run --with ../.. capture_screenshots.py C:\Temp\shots-run-1
+uv run --with-editable ../.. capture_screenshots.py C:\Temp\shots-run-1 vbe
 ```
 
 - The recordings are the real output of the commands. The recorder changes two things only: the working
@@ -78,8 +105,8 @@ uv run --with ../.. capture_screenshots.py C:\Temp\shots-run-1
 - The [project README](../README.md) uses a short excerpt of the Excel `edit` recording.
   If the command or output changes, update both `_static/img/excel-edit.gif` and its
   reduced-motion still, `_static/img/excel-edit.png`. The recorder does not regenerate these files.
-- The screenshots capture one window each (the Config Generator, the VBA editor), not the screen. The menu
-  language in the VBA editor screenshot is that of the Office installation used; the captions say so.
+- The screenshot tool captures only the window it opens. The VBA editor menus use the language
+  of the local Office installation. Update the captions if that language changes.
 
 ## Project setup
 
@@ -123,8 +150,9 @@ documentation change.
 [build_rtd.py](build_rtd.py) stages the selected MyST files in a temporary directory,
 builds with Sphinx warnings treated as errors and checks links, fragments, interactive controls
 and recordings. It writes `index.html`, chapters and assets directly under `$READTHEDOCS_OUTPUT/html/`.
-The stable build pins its install and changelog links to the release tag. Development builds
-link to the changelog on `dev`. The banner warns that some features may be unreleased and links
+The stable build pins its installation, changelog and verification links to the release tag.
+Development builds link to the changelog and verification guide on `dev`.
+The banner warns that some features may be unreleased and links
 to stable docs and the current published preview. The preview version in [preview.py](preview.py)
 is independent of the package version being developed. An empty string hides the preview.
 The canonical base URL comes from `READTHEDOCS_CANONICAL_URL`. Read the Docs adds its flyout on the live site.

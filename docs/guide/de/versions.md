@@ -5,7 +5,7 @@
 ~~~
 
 ~~~{raw} html
-<p>In 0.6.1 verwendet der <a href="config-gen.html">Config Generator</a> die Kontrollkästchen von Tkinter mit einem dunklen Design. Bestehende TOML-Dateien funktionieren wie bisher. Bei einer Neuinstallation werden Pillow und ttkbootstrap nicht mehr mitinstalliert.</p>
+<p>In 0.6.1 verwendet der <a href="config-gen.html">Config Generator</a> die Kontrollkästchen von Tkinter mit einem dunklen Design. Bei einer Neuinstallation werden Pillow und ttkbootstrap nicht mehr mitinstalliert. Bevor du eine ältere TOML-Datei weiterverwendest, prüfe die <a href="versions.html#upgrade-config">Regeln für die Konfiguration</a> und die <a href="versions.html#upgrade-filter">Modulfilter</a>.</p>
 ~~~
 
 ~~~{raw} html

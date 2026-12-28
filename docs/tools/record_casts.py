@@ -93,8 +93,8 @@ class Recorder:
 
     # -- helpers -------------------------------------------------------------------------------
     def clean(self, text: str) -> str:
-        """Show the working directory as SHOWN_ROOT (colour codes may sit anywhere inside the path)."""
-        gap = r"(?:\x1b\[[0-9;]*m)*"
+        """Show SHOWN_ROOT even when Rich wraps or colours a long temporary path."""
+        gap = r"(?:\x1b\[[0-9;]*m|\n)*"
         for root in {str(self.work), self.work.as_posix()}:
             pattern = gap.join(re.escape(character) for character in root)
             text = re.sub(pattern, lambda _m: SHOWN_ROOT, text, flags=re.IGNORECASE)
@@ -431,7 +431,8 @@ def scene_references(work, plain, forms):
         "budget-refs.toml",
         "--no-default",
     )
-    r.powershell("Get-Content budget-refs.toml")
+    # Show the sample's single Scripting entry without the release and timestamp above it.
+    r.powershell("Get-Content budget-refs.toml -Tail 8")
     r.vba("excel-vba references validate -f Budget.xlsm", "references", "validate", "-f", "Budget.xlsm")
     return r.steps
 

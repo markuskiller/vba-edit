@@ -5,13 +5,13 @@
 
 """Take the screenshots used in the docs. Each one is a capture of a single window this script opened.
 
-- config-gen.png : the Config Generator (`excel-vba config-gen`) with a sample configuration loaded
+- config-gen.png and config-gen-references.png : both tabs of the Excel Config Generator
 - vbe-synced.png : the VBA editor of the sample workbook after an edit was synced from a source file
 
 The windows appear on the desktop for a few seconds; nothing else on the screen is captured
-(PrintWindow renders the one window, not the screen). Requires Excel and the dev environment.
+(PrintWindow renders the one window, not the screen). Only the vbe capture requires Excel.
 
-    uv run --with ../.. capture_screenshots.py <new work dir> [config-gen] [vbe]
+    uv run --with-editable ../.. capture_screenshots.py <new work dir> [config-gen] [vbe]
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ import ctypes
 import sys
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 import win32gui
 import win32ui
@@ -39,7 +40,7 @@ def capture(hwnd: int, target: Path, max_width: int | None = None) -> None:
     bitmap = win32ui.CreateBitmap()
     bitmap.CreateCompatibleBitmap(source, width, height)
     memory.SelectObject(bitmap)
-    ctypes.windll.user32.PrintWindow(hwnd, memory.GetSafeHdc(), PW_RENDERFULLCONTENT)
+    rendered = ctypes.windll.user32.PrintWindow(hwnd, memory.GetSafeHdc(), PW_RENDERFULLCONTENT)
     info = bitmap.GetInfo()
     image = Image.frombuffer(
         "RGB", (info["bmWidth"], info["bmHeight"]), bitmap.GetBitmapBits(True), "raw", "BGRX", 0, 1
@@ -48,6 +49,8 @@ def capture(hwnd: int, target: Path, max_width: int | None = None) -> None:
     memory.DeleteDC()
     source.DeleteDC()
     win32gui.ReleaseDC(hwnd, window_dc)
+    if not rendered or image.getbbox() is None:
+        raise RuntimeError(f"Could not capture {target.name}. Check the desktop session.")
     if max_width and image.width > max_width:
         image = image.resize((max_width, round(image.height * max_width / image.width)), Image.LANCZOS)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -55,10 +58,12 @@ def capture(hwnd: int, target: Path, max_width: int | None = None) -> None:
     print("saved", target, image.size)
 
 
+# Only the capture process omits the version in the title bar, heading and generated TOML.
+@patch("vba_edit.config_gen._version_label", new=lambda: "")
 def config_gen(work: Path) -> None:
     from tkinter import filedialog
 
-    from vba_edit.config_gen import ConfigGenApp
+    from vba_edit.config_gen import ConfigGenApp, VBA_EDIT_VERSION
 
     sample = work / "vba-config.toml"
     sample.write_text(
@@ -68,26 +73,37 @@ def config_gen(work: Path) -> None:
         "in_file_headers = true\n"
         "rubberduck_folders = true\n"
         "save_metadata = true\n"
-        'exclude = ["Vendor_*", "Sheet*"]\n',
+        'exclude = ["Vendor_*", "Third Party/*"]\n'
+        "\n[references]\n"
+        "refs_file = '{file.path}\\budget-refs.toml'\n"
+        "no_default = true\n",
         encoding="utf-8",
     )
     window = ConfigGenApp("excel")
     try:
-        window._sash_y = 1420  # Fit the General tab through the module filters above a compact TOML preview.
-        original = filedialog.askopenfilename
-        filedialog.askopenfilename = lambda **_kwargs: str(sample)
-        try:
+        with patch.object(filedialog, "askopenfilename", return_value=str(sample)):
             window._load_config()
-        finally:
-            filedialog.askopenfilename = original
-        window.geometry("1580x1720+0+0")
-        for _ in range(20):
-            window.update_idletasks()
+        if VBA_EDIT_VERSION in window.title() or VBA_EDIT_VERSION in window.preview_text.get("1.0", "end"):
+            raise RuntimeError("The Config Generator screenshot would include the release version.")
+        # Leave room for the button bar when the References tab gets a shorter window.
+        paned = window.nb.master.master
+        paned.configure(height=800)
+        for tab, name, height, divider in (
+            (0, "config-gen.png", 1734, 1414),
+            (1, "config-gen-references.png", 1160, 480),
+        ):
+            window.nb.select(tab)
+            window.geometry(f"1580x{height}+0+0")
             window.update()
-            time.sleep(0.05)
-        window.preview_text.yview("5.0")
-        window.update()
-        capture(int(window.wm_frame(), 16), IMAGES / "config-gen.png", max_width=1200)
+            time.sleep(0.15)  # Let Tk apply its initial divider position.
+            window.update()
+            if window.winfo_height() < height or window.winfo_width() < 1580:
+                raise RuntimeError(f"Window too small for {name}. Use a larger desktop for capture.")
+            paned.sash_place(0, 0, divider)
+            window.update_idletasks()
+            window.preview_text.yview(window.preview_text.search("[general]", "1.0") if tab == 0 else "1.0")
+            window.update()
+            capture(int(window.wm_frame(), 16), IMAGES / name, max_width=1200)
     finally:
         window.destroy()
 

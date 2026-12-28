@@ -3,27 +3,47 @@
 <!-- setup -->
 
 ~~~{raw} html
-<p>Öffnet den Config Generator. In diesem kleinen Fenster erstellst du eine <a href="config.html">Konfigurationsdatei</a>, ohne TOML von Hand zu schreiben. Der Config Generator gehört zur Standardinstallation.</p>
-<p>Bei einer Python-Installation verwendet der Generator Tkinter. Falls es fehlt, ändere die Python-Installation und aktiviere Tcl/Tk und IDLE. Die Windows-Programme enthalten Tk bereits.</p>
+<p>Mit dem Config Generator erstellst und bearbeitest du eine <a href="config.html">Konfigurationsdatei</a>, ohne TOML von Hand zu schreiben. Die Dateiauswahl zeigt die passenden Dateitypen für die jeweilige Office-Anwendung an. Nur bei Excel gibt es die <a href="apps.html#apps-excel">Option für xlwings</a>.</p>
 ~~~
 
 ~~~{raw} html
 <pre class="cmd"><span class="p">PS&gt; </span>excel-vba config-gen</pre>
 ~~~
 
+Der Config Generator gehört zur Standardinstallation. Falls Python Tkinter nicht findet, ändere die Python-Installation und aktiviere **Tcl/Tk und IDLE**. Die Windows-Programme enthalten Tk bereits.
+
+(config-general)=
+## General
+
+~~~{raw} html
+<p>Wähle Dokument, VBA-Ordner, <a href="headers.html">Header-Modus</a> und Zeichenkodierung. Mit <strong>Open Config…</strong> öffnest du eine bestehende Datei. Die <strong>TOML Preview</strong> aktualisiert sich bei jeder Änderung. Ziehe die Trennlinie nach oben, um mehr Zeilen zu sehen.</p>
+<p>Trenne die <a href="filter.html">Muster für den Modulfilter</a> mit Leerzeichen oder Kommas. Enthält ein Muster selbst ein Leerzeichen oder Komma, setze es in doppelte Anführungszeichen. Im Beispiel erfasst <code data-fixed="">Vendor_*</code> Namen und <code data-fixed="">"Third Party/*"</code> Dateien im Ordner <code data-fixed="">Third Party</code> und seinen Unterordnern.</p>
+~~~
+
 ~~~{raw} html
 <figure>
-<div class="shot"><button aria-label="Screenshot vergrössern" type="button"><img alt="Config Generator für Excel mit Dateipfaden, Header-Modus, Zeichenkodierung, Verhaltensoptionen und Modulfiltern über der TOML-Vorschau" height="1338" loading="lazy" src="_static/img/config-gen.png" width="1200"/></button></div>
-<figcaption><b>Screenshot.</b> Der mit <code data-fixed="">excel-vba config-gen</code> gestartete Config Generator zeigt eine geladene Beispielkonfiguration. Im unteren Bereich siehst du, welchen TOML-Text der Generator speichert.</figcaption>
+<div class="shot"><button aria-label="Registerkarte General vergrössern" type="button"><img alt="Config Generator für Excel mit eingebetteten Headern, Metadaten, Rubberduck-Ordnern und zwei Ausschlussmustern" height="1349" loading="lazy" src="_static/img/config-gen.png" width="1200"/></button></div>
+<figcaption>In diesem Excel-Projekt liegt der Quellordner dank <code data-fixed="">{file.path}\src</code> direkt neben <code data-fixed="">Budget.xlsm</code>.</figcaption>
 </figure>
 ~~~
 
+(config-references)=
+## References
+
 ~~~{raw} html
-<ul>
-<li>Auf der Registerkarte <strong>General</strong> wählst du Dokument, Ordner, Header-Modus und Zeichenkodierung aus. Hier kannst du auch die übrigen Optionen ein- und ausschalten und Muster für den Ein- und Ausschluss von Modulen eingeben.</li>
-<li>Auf der Registerkarte <strong>References</strong> wählst du die Datei für die Verweise und die zugehörigen Filter aus.</li>
-<li>Die Vorschau unter <strong>TOML Preview</strong> aktualisiert sich bei jeder Änderung. Mit <strong>Open Config…</strong> lädst du eine vorhandene Datei ins Formular. Mit <strong>Save Config…</strong> speicherst du die Konfiguration.</li>
-</ul>
+<p>Wähle eine separate Datei für den <a href="references.html">Export und Import von Verweisen</a>. Die drei Filter gelten für <code data-fixed="">references list</code> und <code data-fixed="">references export</code>. Das Kontrollkästchen <strong>Include VBA references alongside code</strong> auf der Registerkarte <strong>General</strong> funktioniert unabhängig davon. Es verwendet die Datei <code data-fixed="">&lt;Dokument&gt;_refs.toml</code> im VBA-Ordner.</p>
+<figure>
+<div class="shot"><button aria-label="Registerkarte References vergrössern" type="button"><img alt="Registerkarte References mit ausgeschlossenen Standardverweisen und TOML-Vorschau für beide Registerkarten" height="920" loading="lazy" src="_static/img/config-gen-references.png" width="1200"/></button></div>
+<figcaption>Hier schreibt <code data-fixed="">references export</code> die Datei <code data-fixed="">budget-refs.toml</code> neben die Arbeitsmappe und lässt die Standardverweise weg.</figcaption>
+</figure>
 ~~~
 
-Jedes Werkzeug öffnet den Generator für die zugehörige Anwendung. So zeigt die Dateiauswahl die passenden Dateitypen an. Für Excel gibt es zusätzlich ein Kontrollkästchen für xlwings.
+(config-save)=
+## Einstellungen speichern und wiederverwenden
+
+~~~{raw} html
+<p>Wähle <strong>Save Config…</strong> und speichere die Konfiguration als <code data-fixed="">vba-config.toml</code> im Projektordner. Mit den folgenden Befehlen startest du in diesem Ordner eine Bearbeitungssitzung oder exportierst die Verweise.</p>
+<pre class="cmd"><span class="p">PS&gt; </span>excel-vba edit --conf vba-config.toml</pre>
+<pre class="cmd"><span class="p">PS&gt; </span>excel-vba references export --conf vba-config.toml</pre>
+<p>Beim Öffnen und Speichern prüft der Generator die Konfiguration nach den <a href="config.html">Regeln der Kommandozeile</a>. Er behält gültige Einstellungen ohne eigenes Eingabefeld bei. Beim Speichern ersetzt er die bisherige Formatierung und die Kommentare. Der Fenstertitel und der erzeugte TOML-Kommentar zeigen die installierte Version an.</p>
+~~~

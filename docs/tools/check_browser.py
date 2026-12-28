@@ -30,6 +30,7 @@ def check_page(page, root, language):
             assert page.locator("pre.cmd").first.inner_text().startswith(f"PS> {command} edit ")
 
     page.locator(".vba-actions a").first.click()
+    page.wait_for_load_state("domcontentloaded")
     assert page.locator('.setup [data-tool="access"]').get_attribute("aria-pressed") == "true"
     assert page.locator('.setup [data-run="exe"]').get_attribute("aria-pressed") == "true"
     terminal = page.locator(".term[data-cast]").first
@@ -38,9 +39,19 @@ def check_page(page, root, language):
     assert terminal.locator(".term-body").inner_text().strip()
 
     page.set_viewport_size({"width": 390, "height": 844})
-    for path in ("", "quickstart.html", "search.html"):
+    for path in ("", "quickstart.html", "config-gen.html", "search.html"):
         page.goto(root + path)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), path
+        if path == "config-gen.html":
+            for name in ("config-gen.png", "config-gen-references.png"):
+                shot = page.locator(f'.shot img[src="_static/img/{name}"]')
+                shot.scroll_into_view_if_needed()
+                shot.evaluate("img => img.decode()")
+                assert shot.evaluate("""img => img.naturalWidth === Number(img.getAttribute("width"))
+                    && img.naturalHeight === Number(img.getAttribute("height"))"""), name
+                shot.click()
+                assert page.locator("dialog.vba-zoom[open] img").get_attribute("src").endswith("/" + name)
+                page.keyboard.press("Escape")
         # The hosted add-on fires this event after the theme has loaded.
         assert page.evaluate("""() => {
             let requests = 0;
@@ -62,7 +73,8 @@ def check_switch(page, base, version):
     page.goto(base + "en" + suffix)
     for code, title in (("de", "Schnelleinstieg"), ("en", "Quickstart")):
         page.locator(f'.vba-languages a[hreflang="{code}"]').click()
-        assert page.url == base + code + suffix
+        # The setup script applies the query string on DOMContentLoaded.
+        page.wait_for_url(base + code + suffix, wait_until="domcontentloaded")
         assert page.locator("h1").inner_text().startswith(title)
         assert page.locator('.setup [data-tool="word"]').get_attribute("aria-pressed") == "true"
         assert page.locator('.setup [data-run="exe"]').get_attribute("aria-pressed") == "true"
