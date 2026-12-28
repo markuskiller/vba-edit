@@ -4,6 +4,10 @@
 <p>This documentation covers vba-edit<!-- edition -->. All four Office tools still accept the commands and options from 0.5.1. The same command can now select different files, change what gets saved or return a different exit code. If you already use 0.6.0, look for <strong>0.6.1</strong>. That label includes changes across the 0.6.1 pre-releases, so an early build may lack some fixes.</p>
 ~~~
 
+~~~{raw} html
+<p>From 0.6.1a2, the <a href="config-gen.html">Config Generator</a> uses standard Tkinter checkboxes in a dark theme. Existing TOML files work as before. A fresh install no longer pulls in Pillow or ttkbootstrap.</p>
+~~~
+
 (after-a4)=
 ## Before you run check
 

@@ -1,3 +1,8 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["pillow>=13"]
+# ///
+
 """Take the screenshots used in the docs. Each one is a capture of a single window this script opened.
 
 - config-gen.png : the Config Generator (`excel-vba config-gen`) with a sample configuration loaded
@@ -6,7 +11,7 @@
 The windows appear on the desktop for a few seconds; nothing else on the screen is captured
 (PrintWindow renders the one window, not the screen). Requires Excel and the dev environment.
 
-    python capture_screenshots.py <new work dir> [config-gen] [vbe]
+    uv run --with ../.. capture_screenshots.py <new work dir> [config-gen] [vbe]
 """
 
 from __future__ import annotations

@@ -4,6 +4,7 @@
 
 ~~~{raw} html
 <p>Öffnet den Config Generator. In diesem kleinen Fenster erstellst du eine <a href="config.html">Konfigurationsdatei</a>, ohne TOML von Hand zu schreiben. Der Config Generator gehört zur Standardinstallation.</p>
+<p>Bei einer Python-Installation verwendet der Generator Tkinter. Falls es fehlt, ändere die Python-Installation und aktiviere Tcl/Tk und IDLE. Die Windows-Programme enthalten Tk bereits.</p>
 ~~~
 
 ~~~{raw} html

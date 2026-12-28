@@ -4,6 +4,10 @@
 <p>Diese Dokumentation beschreibt vba-edit<!-- edition -->. Die Befehle und Optionen aus 0.5.1 sind in allen vier Office-Anwendungen weiterhin verfügbar. Derselbe Befehl kann jetzt andere Dateien auswählen, andere Änderungen speichern oder einen anderen Exitcode liefern. Wenn du schon 0.6.0 verwendest, achte auf die Zeilen mit <strong>0.6.1</strong>. Diese Bezeichnung fasst die Änderungen aller Vorabversionen von 0.6.1 zusammen. In einer frühen Vorabversion können einzelne Korrekturen noch fehlen.</p>
 ~~~
 
+~~~{raw} html
+<p>Ab 0.6.1a2 verwendet der <a href="config-gen.html">Config Generator</a> die Kontrollkästchen von Tkinter mit einem dunklen Design. Bestehende TOML-Dateien funktionieren wie bisher. Bei einer Neuinstallation werden Pillow und ttkbootstrap nicht mehr mitinstalliert.</p>
+~~~
+
 (after-a4)=
 ## Vor der Prüfung mit check
 

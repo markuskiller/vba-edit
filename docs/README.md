@@ -60,13 +60,14 @@ by the unit tests named after it, including `tests/test_component_replacement.py
 
 Both scripts drive a real Excel on this machine, with "Trust access to the VBA project object model" enabled.
 They work on a throwaway copy of the sample workbook in a new directory you name, and Excel windows open and
-close on the desktop while they run. Use the project's development environment. The screenshot tool also requires Pillow.
+close on the desktop while they run. Use the project's development environment. Only the screenshot script needs Pillow. The command below installs it in an isolated environment.
+The handbook builds use the checked-in images.
 
 ```powershell
 cd docs/tools
 python record_casts.py C:\Temp\casts-run-1              # all scenes, about five minutes
 python record_casts.py C:\Temp\casts-run-2 edit git     # only these scenes; the others are kept
-uv run --no-project --with pillow --with ../.. python capture_screenshots.py C:\Temp\shots-run-1
+uv run --with ../.. capture_screenshots.py C:\Temp\shots-run-1
 ```
 
 - The recordings are the real output of the commands. The recorder changes two things only: the working
@@ -183,7 +184,7 @@ as the default and leave the separate `0.5.1` archive active in both languages.
    wrappers. Check both languages and the single **Unreleased** changelog section. To preview the
    exact installation commands offline, set both `READTHEDOCS_GIT_IDENTIFIER` and
    `READTHEDOCS_VERSION` to `prerelease` and run the build above with `--both`. Wait for the checks on `dev`.
-2. Publish a GitHub **pre-release** with a new tag such as `v0.6.1a1` targeting the current
+2. Publish a GitHub **pre-release** with a new tag such as `v0.6.1a2` targeting the current
    `dev` commit. A draft, a branch push or a tag alone cannot publish a pre-release.
 3. The publish workflow verifies the tag, package version and branch, uploads the core and
    wrappers to TestPyPI, then fast-forwards the `prerelease` branch to the same commit.

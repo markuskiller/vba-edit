@@ -28,6 +28,16 @@ def test_readme_picture_sources_work_outside_the_repository():
             assert asset.startswith("docs/_static/") and (ROOT / asset).is_file(), url
 
 
+def test_gui_and_builds_do_not_require_image_packages():
+    for path in [ROOT / "pyproject.toml", *ROOT.glob("packages/*/pyproject.toml")]:
+        metadata = tomllib.loads(path.read_text(encoding="utf-8"))
+        project = metadata["project"]
+        requirements = [*metadata["build-system"]["requires"], *project.get("dependencies", [])]
+        for extra in project.get("optional-dependencies", {}).values():
+            requirements.extend(extra)
+        assert not {"pillow", "ttkbootstrap"} & {Requirement(r).name.lower() for r in requirements}, path
+
+
 def test_setuptools_floor_supports_spdx():
     for path in [ROOT / "pyproject.toml", *ROOT.glob("packages/*/pyproject.toml")]:
         requirements = tomllib.loads(path.read_text(encoding="utf-8"))["build-system"]["requires"]

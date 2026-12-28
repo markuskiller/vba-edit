@@ -4,6 +4,7 @@
 
 ~~~{raw} html
 <p>Opens the Config Generator, a small window for building a <a href="config.html">config file</a> without writing TOML by hand. It is part of the normal install.</p>
+<p>For Python installations, the generator uses Tkinter. If it is missing, modify your Python installation and enable Tcl/Tk and IDLE. The Windows executables include Tk.</p>
 ~~~
 
 ~~~{raw} html
