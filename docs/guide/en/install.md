@@ -37,6 +37,7 @@
 <p>Open a terminal in the folder you saved them to and start them with a leading <code data-fixed="">.\</code>, because PowerShell does not run a program from the current folder otherwise. To call them from any folder, add that folder to your <code data-fixed="">PATH</code> and leave the <code data-fixed="">.\</code> out.</p>
 <pre class="cmd" data-fixed=""><span class="p">PS&gt; </span>.\excel-vba.exe --version</pre>
 <p>The executables are not code-signed. Windows SmartScreen and some antivirus products warn about unsigned programs; the <a href="https://github.com/markuskiller/vba-edit/blob/main/SECURITY_VERIFICATION.md">verification guide</a> explains how to check the published SHA256 checksums and build attestations, and <a href="https://github.com/markuskiller/vba-edit/issues/24">issue 24</a> has the background.</p>
+<p>To see which Python dependencies the Windows build used, download <code data-fixed="">SBOM.txt</code> from the same release. It lists the dependency versions and the build commit.</p>
 </div>
 </div>
 ~~~

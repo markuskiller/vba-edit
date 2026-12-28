@@ -26,7 +26,9 @@ Get-Content .\SHA256SUMS
 
 Compare all 64 characters of the hash with the entry for your filename. Ignore differences in letter case. This check depends on having a trustworthy copy of `SHA256SUMS`.
 
-The release also includes `SBOM.txt` with dependency versions and the build commit.
+## Check the dependency versions
+
+Download `SBOM.txt` from the same release to see the Python runtime dependencies and build commit. Starting with 0.6.1a3, you can compare the versions and package hashes with `uv.lock` at that commit. The lock also covers development and build tools. Use `SHA256SUMS` for the executable itself.
 
 ## After verification
 

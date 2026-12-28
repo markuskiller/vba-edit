@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-**Current pre-release** · [0.6.1a2](https://github.com/markuskiller/vba-edit/releases/tag/v0.6.1a2) · 2026-12-28
+**Current pre-release** · [0.6.1a3](https://github.com/markuskiller/vba-edit/releases/tag/v0.6.1a3) · 2026-12-28
 
 This section covers all changes since [0.6.0](https://github.com/markuskiller/vba-edit/releases/tag/v0.6.0).
 
@@ -170,6 +170,9 @@ This section covers all changes since [0.6.0](https://github.com/markuskiller/vb
 - **Symbols in Redirected Output**: messages containing `✓` or `⚠` made a command fail with a `UnicodeEncodeError` (reported as "Unexpected error", exit code 1) when its output was piped or redirected to a file on a system with an ANSI code page, for example `excel-vba references validate > result.txt`. Characters the output encoding cannot represent are now replaced
 
 ### Security
+
+- **Build dependencies (0.6.1a3)** — Windows builds use a committed `uv.lock`. CI rejects locked Python distributions less than seven days old and audits the installed dependencies. Package builds and wrapper recovery also use audited, locked build tools. Dependabot proposes weekly updates with a seven-day cooldown for routine Python version updates.
+- **Installation** — pip and uvx still resolve compatible dependencies in your environment. No configuration changes are needed when upgrading from 0.6.1a2.
 
 - **Removed Pillow and `ttkbootstrap` from runtime dependencies**. Only the documentation screenshot tool still uses Pillow.
 

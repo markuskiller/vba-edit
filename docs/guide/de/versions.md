@@ -8,6 +8,10 @@
 <p>Ab 0.6.1a2 verwendet der <a href="config-gen.html">Config Generator</a> die Kontrollkästchen von Tkinter mit einem dunklen Design. Bestehende TOML-Dateien funktionieren wie bisher. Bei einer Neuinstallation werden Pillow und ttkbootstrap nicht mehr mitinstalliert.</p>
 ~~~
 
+~~~{raw} html
+<p>Ab 0.6.1a3 verwendet der Windows-Build festgelegte Versionen der Python-Pakete. Die automatischen Prüfungen stellen sicher, dass die Paketdateien mindestens sieben Tage alt sind, und prüfen die installierten Pakete auf bekannte Sicherheitslücken. Wenn du pip oder uvx verwendest, wählt das jeweilige Werkzeug weiterhin kompatible Versionen aus. Beim Umstieg von 0.6.1a2 musst du deine Konfiguration nicht ändern.</p>
+~~~
+
 (after-a4)=
 ## Vor der Prüfung mit check
 
