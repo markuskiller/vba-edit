@@ -35,6 +35,7 @@
 .vba-actions a:first-child span { font-size: 1.1rem; line-height: 1; }
 .vba-edition {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: .48rem;
   font: 600 .77rem/1.4 system-ui, sans-serif;

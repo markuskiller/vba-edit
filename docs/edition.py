@@ -3,13 +3,9 @@
 import re
 
 
-def resolve_edition(ref: str, project_version: str) -> str:
-    if ref == "dev":
+def resolve_edition(ref: str, alias: str) -> str:
+    if alias == "latest" and ref == "dev":
         return "dev"
-    if ref == "prerelease":
-        if re.fullmatch(r"\d+\.\d+\.\d+(?:a|b|rc)\d+", project_version):
-            return project_version
-        raise ValueError(f"Expected a pre-release package version, got {project_version!r}")
-    if tag := re.fullmatch(r"v?(\d+\.\d+\.\d+(?:(?:a|b|rc)\d+)?)", ref):
-        return tag[1]
-    raise ValueError(f"Unrecognised documentation source ref: {ref!r}")
+    if alias == "stable" and re.fullmatch(r"v\d+\.\d+\.\d+", ref):
+        return ref[1:]
+    raise ValueError(f"Unexpected documentation source {ref!r} for {alias!r}")

@@ -1,7 +1,7 @@
 # Umstieg von 0.5.1 auf 0.6.1
 
 ~~~{raw} html
-<p>Diese Dokumentation beschreibt vba-edit<!-- edition -->. Die Befehle und Optionen aus 0.5.1 sind in allen vier Office-Anwendungen weiterhin verfügbar. Derselbe Befehl kann jetzt andere Dateien auswählen, andere Änderungen speichern oder einen anderen Exitcode liefern. Wenn du schon 0.6.0 verwendest, achte auf die Zeilen mit <strong>0.6.1</strong>. Diese Bezeichnung fasst die Änderungen aller Vorabversionen von 0.6.1 zusammen. In einer frühen Vorabversion können einzelne Korrekturen noch fehlen.</p>
+<p>Diese Dokumentation beschreibt vba-edit<!-- edition -->. Die Befehle und Optionen aus 0.5.1 sind in allen vier Office-Anwendungen weiterhin verfügbar. Derselbe Befehl kann jetzt andere Dateien auswählen, andere Änderungen speichern oder einen anderen Exitcode liefern. Wenn du schon 0.6.0 verwendest, achte auf die Zeilen mit <strong>0.6.1</strong>.</p>
 ~~~
 
 ~~~{raw} html

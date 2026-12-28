@@ -5,10 +5,8 @@ import os
 import re
 import subprocess
 import sys
-import time
 import tomllib
 from pathlib import Path
-from urllib.error import HTTPError
 from urllib.request import urlopen
 
 STABLE = r"v[0-9]+\.[0-9]+\.[0-9]+"
@@ -53,33 +51,19 @@ def check_recovery(version, commit):
         raise ValueError("No published, non-yanked stable core package found")
 
 
-def fetch_handbook_release(tag):
-    url = f"https://api.github.com/repos/markuskiller/vba-edit/releases/tags/{tag}"
-    for attempt in range(3):
-        try:
-            with urlopen(url, timeout=15) as response:
-                return json.load(response)
-        except HTTPError as exc:
-            if exc.code not in (403, 429):
-                raise
-            if attempt == 2:
-                sys.exit(f"Cannot verify {tag} (HTTP {exc.code}). Check the GitHub API rate limit and retry later.")
-            time.sleep(5 * (attempt + 1))
-
-
-def check_handbook(ref, version, commit):
-    # Only the development handbook follows a branch without a published release.
-    if ref == "dev" and os.environ.get("READTHEDOCS_VERSION") == "latest":
+def check_handbook(ref, version):
+    alias = os.environ.get("READTHEDOCS_VERSION")
+    if alias == "latest" and ref == "dev":
         return
-    if ref == "v" + version and re.fullmatch(STABLE, ref) and os.environ["READTHEDOCS_VERSION_TYPE"] == "tag":
+    if (
+        alias == "stable"
+        and ref == "v" + version
+        and re.fullmatch(STABLE, ref)
+        and os.environ.get("READTHEDOCS_VERSION_TYPE") == "tag"
+    ):
         return
-    tag = "v" + version
-    if ref != "prerelease" or not re.fullmatch(PRERELEASE, tag):
-        sys.exit(183)  # Cancel unexpected refs on Read the Docs.
-    # A hand-pushed branch or a bare tag must never publish an unapproved preview.
-    release = fetch_handbook_release(tag)
-    check_release(release, tag, version, commit)
-    check_tag_commit(tag, commit)
+    # The legacy branch keeps its own frozen build configuration.
+    sys.exit(183)
 
 
 def changelog_url(version):
@@ -112,7 +96,7 @@ def main():
         return
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     if sys.argv[1:] == ["--handbook"]:
-        check_handbook(os.environ["READTHEDOCS_GIT_IDENTIFIER"], version, commit)
+        check_handbook(os.environ["READTHEDOCS_GIT_IDENTIFIER"], version)
         return
     if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch":
         if os.environ["RELEASE_VERSION"].removeprefix("v") != version:

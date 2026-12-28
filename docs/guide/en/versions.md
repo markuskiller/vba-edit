@@ -1,7 +1,7 @@
 # Upgrading from 0.5.1 to 0.6.1
 
 ~~~{raw} html
-<p>This documentation covers vba-edit<!-- edition -->. All four Office tools still accept the commands and options from 0.5.1. The same command can now select different files, change what gets saved or return a different exit code. If you already use 0.6.0, look for <strong>0.6.1</strong>. That label includes changes across the 0.6.1 pre-releases, so an early build may lack some fixes.</p>
+<p>This documentation covers vba-edit<!-- edition -->. All four Office tools still accept the commands and options from 0.5.1. The same command can now select different files, change what gets saved or return a different exit code. If you already use 0.6.0, look for <strong>0.6.1</strong>.</p>
 ~~~
 
 ~~~{raw} html

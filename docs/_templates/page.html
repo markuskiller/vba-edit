@@ -1,11 +1,12 @@
 {% extends "!page.html" %}
 {% block content %}
   {% if release == "dev" %}
-    <div class="vba-edition dev">{{ "Entwicklungsversion" if language == "de" else "Development build" }}</div>
-  {% elif "a" in release or "b" in release or "rc" in release %}
-    <div class="vba-edition dev prerelease">
-      {{ "Vorabversion" if language == "de" else "Pre-release" }} {{ release | e }}
-      <a href="install.html#install-version">{{ "Von TestPyPI installieren" if language == "de" else "Install from TestPyPI" }}</a>
+    <div class="vba-edition dev">
+      <span>{{ "Entwicklungsversion · Einige Funktionen sind noch nicht veröffentlicht." if language == "de" else "Development docs · Some features may be unreleased." }}</span>
+      {% if published_preview %}
+      <a href="install.html#install-version">{{ "Vorabversion installieren" if language == "de" else "Install preview" }} {{ published_preview | e }}</a>
+      {% endif %}
+      <a href="https://vba-edit.readthedocs.io/{{ language }}/stable/">{{ "Stabile Dokumentation" if language == "de" else "Stable docs" }}</a>
     </div>
   {% else %}
     <div class="vba-edition">Version {{ release | e }}</div>

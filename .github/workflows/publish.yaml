@@ -127,22 +127,6 @@ jobs:
         packages-dir: satellite-dist/
         attestations: true
 
-  # A single moving docs branch keeps both translations on the same pre-release.
-  prerelease-handbook:
-    needs: publish-satellites
-    if: github.event_name == 'release' && github.event.action == 'published' && github.event.release.prerelease
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-    - name: Check out the published commit
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        ref: ${{ github.sha }}
-        fetch-depth: 0  # Git must be able to verify the previous prerelease is an ancestor.
-    - name: Advance the Read the Docs prerelease branch without force
-      run: git push origin HEAD:refs/heads/prerelease
-
   publish-satellites-manual:
     if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'
     runs-on: ubuntu-latest

@@ -1,7 +1,7 @@
 # vba-edit documentation
 
 Read the published documentation in [English](https://vba-edit.readthedocs.io/) or
-[German](https://vba-edit.readthedocs.io/de/stable/). The two editions use Sphinx, MyST and Shibuya.
+[German](https://vba-edit.readthedocs.io/de/stable/). Both languages use Sphinx, MyST and Shibuya.
 
 ## Editing the documentation
 
@@ -96,8 +96,7 @@ uv run --with ../.. capture_screenshots.py C:\Temp\shots-run-1
    Check the Word and .exe command in `quickstart.html?app=word&run=exe#edit`, copy it, switch back to
    uvx, then replay an Excel recording. Check version switching once a second edition is active.
 
-Use the confirmed project root for general links after the first successful build. Use the tag's
-**View docs** URL for release notes. The project name and public domain are not hard-coded in the build.
+Use the confirmed project root for general links after the first successful build. Link stable release notes to `stable` and rolling preview notes to `latest`.
 
 ## English and German (Switzerland)
 
@@ -105,7 +104,7 @@ The English project `vba-edit` and its German translation `vba-edit-de` build th
 from this repository. Both use `.readthedocs.yaml`, the `dev` branch, `latest` and versioned
 URLs with translations. In the English project's **Settings → Translations**, attach the
 German project once. Choose **German** on Read the Docs so the public path is
-`/de/latest/`. The text uses Swiss Standard German. Keep the same active release tags in
+`/de/latest/`. The text uses Swiss Standard German. Keep the same three editions in
 both projects so language links stay on the selected version.
 
 Read the Docs sets `READTHEDOCS_LANGUAGE` to `en` or `de`. Edit the English source and the
@@ -124,10 +123,10 @@ documentation change.
 [build_rtd.py](build_rtd.py) stages the selected MyST files in a temporary directory,
 builds with Sphinx warnings treated as errors and checks links, fragments, interactive controls
 and recordings. It writes `index.html`, chapters and assets directly under `$READTHEDOCS_OUTPUT/html/`.
-The stable version comes from the Git tag in `READTHEDOCS_GIT_IDENTIFIER`. For the rolling
-`prerelease` branch the build reads the package version from the checked-out `pyproject.toml`.
-It fills the `<!-- edition -->` markers in both languages, pins the changelog, release links and
-installation commands, and checks the rendered pages. Keep historical release notes unchanged.
+The stable build pins its install and changelog links to the release tag. Development builds
+link to the changelog on `dev`. The banner warns that some features may be unreleased and links
+to stable docs and the current published preview. The preview version in [preview.py](preview.py)
+is independent of the package version being developed. An empty string hides the preview.
 The canonical base URL comes from `READTHEDOCS_CANONICAL_URL`. Read the Docs adds its flyout on the live site.
 
 To reproduce a hosted build locally in PowerShell, run from the repository root with Python 3.13 and uv.
@@ -165,42 +164,33 @@ Update both languages. Check version numbers, installation sources, download lin
 `badge new` labels. Keep the upgrade guide current and preserve precautions for older versions.
 [Read the Docs configuration](../.readthedocs.yaml) selects the build command for the checked-out ref.
 
-Every push to `dev` should rebuild `latest` in English and German. Pull requests run the local documentation checks. Keep these enabled rules under **Settings → Automation
-rules** in both `vba-edit` and `vba-edit-de`. Use custom matches and leave webhook filters empty.
+Keep exactly these three entries in both Read the Docs projects.
 
-| Version type | Pattern | Action |
+| Public edition | Source | When to build |
 | --- | --- | --- |
-| Tag | `^v[0-9]+\.[0-9]+\.[0-9]+$` | Trigger build for version |
-| Branch | `^dev$` | Trigger build for version (`latest`) |
-| Branch | `^prerelease$` | Activate version |
-| Branch | `^prerelease$` | Trigger build for version |
+| `stable` (default) | Latest stable release tag | On a new final release |
+| `latest` | `dev` (default branch) | Every push to `dev` |
+| `0.5.1` | Frozen `0.5.1` branch | Keep the existing archive |
 
-Set the default branch for `latest` to `dev` in both projects. Verify that the latest builds match the pushed commit. Keep `stable`
-as the default and leave the separate `0.5.1` archive active in both languages.
+Under **Settings → Automation rules**, trigger builds for the default branch and stable
+tags matching `^v[0-9]+\.[0-9]+\.[0-9]+$`. Check that pushes update the aliases themselves.
+Disable rules that publish additional versions. Redirect old `prerelease` URLs to `latest`
+and `v0.6.0` URLs to `stable`, preserving chapter paths in both languages. Verify the
+replacement pages before retiring those entries. Keep Git release tags.
 
 ### Rolling pre-release
 
-1. Update the version in the root `pyproject.toml` and in the Excel, Word, PowerPoint and Access
-   wrappers. Run `uv lock` and commit the updated root lockfile with the version change.
-   Check both languages and the single **Unreleased** changelog section. To preview the
-   exact installation commands offline, set both `READTHEDOCS_GIT_IDENTIFIER` and
-   `READTHEDOCS_VERSION` to `prerelease` and run the build above with `--both`. Wait for the checks on `dev`.
-2. Draft the next GitHub **pre-release** at the verified `dev` commit. Summarise all changes
-   since the latest stable release. Never refer to previous pre-releases or link to them.
-   Keep only one pre-release public. Remove the superseded GitHub listing while preserving
-   its Git tag, then publish the draft. Check that the stable release remains unchanged.
-3. The publish workflow verifies the tag, package version and branch, uploads the core and
-   wrappers to TestPyPI, then fast-forwards the `prerelease` branch to the same commit.
-   Never push to `prerelease` by hand.
-4. Check the pre-release label and the pinned TestPyPI wheel in the **Install** chapter of
-   `/en/prerelease/` and `/de/prerelease/`. Confirm that the stable commands remain labelled
-   separately and that the default examples use the installed package. Both translations
-   share one rolling entry in the picker. Verify that only the new pre-release is
-   public and the latest stable release is unchanged. Do not activate individual alpha, beta or
-   RC tags on Read the Docs.
+1. Update the root package and four wrappers, run `uv lock`, and commit the version changes.
+   Keep a single **Unreleased** section. Check both languages and wait for CI on `dev`.
+2. Draft a GitHub pre-release at the verified commit. Cover all changes since the latest
+   stable release. Never refer to previous pre-releases or link to them. Remove the old
+   GitHub listing while preserving its tag, then publish the draft.
+3. Verify the core and wrappers on TestPyPI. Set `PUBLISHED_PREVIEW` in [preview.py](preview.py)
+   to the published version without the leading `v` and push the change to `dev`.
+4. Check the banner, pinned TestPyPI wheel and stable links under both `/en/latest/`
+   and `/de/latest/`. Confirm that GitHub shows one public pre-release and the same stable release.
 
 ### Stable release
 
-Publish the final version from `main` with a stable tag. Verify both `stable` builds and
-activate the numbered tag in both projects. Deactivate the rolling pre-release version
-once the stable documentation is live. Keep the older stable archives available.
+Publish from `main` with a final release tag. Verify both `stable` builds against that tag.
+Clear `PUBLISHED_PREVIEW` on `dev` when retiring the preview. Keep the legacy archive unchanged.

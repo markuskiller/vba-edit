@@ -97,15 +97,15 @@
       return Object.hasOwn(choices, value) ? value : fallback;
     }
     let tool = selected("vba-edit-tool", "app", TOOLS, "excel");
-    // An unpinned uvx command gets the stable release. Pre-release readers install a specific wheel.
-    const prerelease = !!$(".vba-edition.prerelease");
-    const runnerKey = prerelease ? "vba-edit-prerelease-run" : "vba-edit-run";
-    if (prerelease) {
+    // An unpinned uvx command gets the stable release. Development examples assume an installed package.
+    const development = !!$(".vba-edition.dev");
+    const runnerKey = development ? "vba-edit-development-run" : "vba-edit-run";
+    if (development) {
       for (const b of $$('.setup button[data-run="uvx"]')) {
         b.textContent = german ? "uvx (stabil)" : "uvx (stable)";
       }
     }
-    let run = selected(runnerKey, "run", RUNNERS, prerelease ? "installed" : "uvx");
+    let run = selected(runnerKey, "run", RUNNERS, development ? "installed" : "uvx");
 
     function apply() {
       const chosen = TOOLS[tool];

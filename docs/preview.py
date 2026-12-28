@@ -37,6 +37,50 @@ def raw(fragment):
     return "~~~{raw} html\n" + str(fragment).strip() + "\n~~~"
 
 
+# Update only after publication on GitHub and TestPyPI. Empty between previews.
+PUBLISHED_PREVIEW = "0.6.1a5"
+
+
+def pin_release(source, edition, language):
+    """Pin the current install instructions while leaving historical version notes intact."""
+    german = language == "de"
+    if edition == PUBLISHED_PREVIEW:
+        intro = (
+            f"Aktiviere für die Vorabversion {edition} eine neue virtuelle Umgebung. Wechsle in einen leeren Ordner. "
+            "Lade nur das vba-edit-Paket von TestPyPI herunter. Beim Installieren holt pip die Abhängigkeiten von PyPI. "
+            "Wähle für die Beispiele in der Dokumentation «installiert»."
+            if german
+            else f"For pre-release {edition}, activate a fresh virtual environment and switch to an empty folder. "
+            "Download only the vba-edit wheel from TestPyPI. When you install it, pip gets dependencies from PyPI. "
+            "Choose “installed” for the examples in this guide."
+        )
+        commands = [
+            "python -m pip download --only-binary=:all: --no-deps "
+            f"--index-url https://test.pypi.org/simple/ vba-edit=={edition}",
+            rf"python -m pip install .\vba_edit-{edition}-py3-none-any.whl",
+            "excel-vba --version",
+        ]
+    else:
+        intro = (
+            f"So installierst du Version {edition} in einer virtuellen Umgebung."
+            if german
+            else f"Install version {edition} in a virtual environment."
+        )
+        commands = [f"python -m pip install vba-edit=={edition}", "excel-vba --version"]
+        uvx = "Für einen einzelnen Aufruf genügt" if german else "To run it once without installing it, use"
+        intro += f" {uvx} <code data-fixed>uvx --from vba-edit=={edition} excel-vba --version</code>."
+    prompt = '<span class="p">PS&gt; </span>'
+    command_block = "\n".join(prompt + command for command in commands)
+    link = f"https://github.com/markuskiller/vba-edit/releases/tag/v{edition}"
+    label = "Windows-Programme unter Assets" if german else "Windows executables under Assets"
+    block = raw(
+        f'<p>{intro}</p>\n<pre class="cmd" data-fixed>{command_block}</pre>\n'
+        f'<p><a href="{link}">{label} · {edition}</a></p>'
+    )
+    with (source / "install.md").open("a", encoding="utf-8") as page:
+        page.write(f"\n\n{block}\n")
+
+
 def prepare(edition, src, language="en"):
     """Stage a flat MyST tree so translated chapters and quickstarts keep their public URLs."""
     sources = pages(language)
@@ -61,7 +105,14 @@ def prepare(edition, src, language="en"):
         if "<!-- setup -->" in body:
             controls = setup.render(german=language == "de", quickstart=slug == "quickstart")
             body = body.replace("<!-- setup -->", raw(controls))
+        ref = "dev" if edition == "dev" else f"v{edition}"
+        body = body.replace("/blob/main/CHANGELOG.md", f"/blob/{ref}/CHANGELOG.md")
+        if edition != "dev":
+            body = body.replace("<!-- edition -->", f" {edition}")
         (src / f"{slug}.md").write_text(body, encoding="utf-8")
+    version = PUBLISHED_PREVIEW if edition == "dev" else edition
+    if version:
+        pin_release(src, version, language)
     return picker_entry(edition, anchors)
 
 
@@ -107,6 +158,10 @@ def prepare_snapshot(edition, folder, src):
     def write(slug, body):
         # Keep the original HTML heading targets available to the picker.
         anchors[slug] = re.findall(r"^\(([\w-]+)\)=$", body, flags=re.MULTILINE)
+        ref = "dev" if edition == "dev" else f"v{edition}"
+        body = body.replace("/blob/main/CHANGELOG.md", f"/blob/{ref}/CHANGELOG.md")
+        if edition != "dev":
+            body = body.replace("<!-- edition -->", f" {edition}")
         (src / f"{slug}.md").write_text(body.strip() + "\n", encoding="utf-8")
 
     def heading_md(heading, anchor=None):
@@ -170,8 +225,8 @@ def picker_entry(edition, anchors):
         "id": edition,
         "base": f"../{edition}/",
         "pages": anchors,
-        "label": edition,
-        "note": "Development" if edition == "dev" else "Stable",
+        "label": "latest" if edition == "dev" else edition,
+        "note": "Development" if edition == "dev" else "Legacy",
     }
 
 
@@ -203,6 +258,8 @@ def build_edition(edition, folder, source, dest, *, local_preview=False, languag
             f"language={language}",
             "-D",
             f"release={edition}",
+            "-A",
+            f"published_preview={PUBLISHED_PREVIEW}",
             "-D",
             f"html_favicon={static / 'favicon.png'}",
             str(source),
@@ -248,17 +305,7 @@ def check_release_pages(documents, root, edition):
     commands = "\n".join(block.get_text() for block in install.select("pre.cmd"))
     if f"vba-edit=={edition}" not in commands:
         raise ValueError(f"{root}: no pinned install command for {edition}")
-    preview = bool(re.search(r"(?:a|b|rc)\d+$", edition))
-    if preview != bool(install.select_one(".vba-edition.prerelease")):
-        raise ValueError(f"{root}: incorrect pre-release label for {edition}")
-    if preview:
-        expected = (
-            f"--no-deps --index-url https://test.pypi.org/simple/ vba-edit=={edition}",
-            f"vba_edit-{edition}-py3-none-any.whl",
-        )
-        if not all(fragment in commands for fragment in expected):
-            raise ValueError(f"{root}: missing TestPyPI wheel instructions for {edition}")
-    elif "test.pypi.org" in commands:
+    if "test.pypi.org" in commands:
         raise ValueError(f"{root}: stable installation uses TestPyPI")
 
 
@@ -276,6 +323,10 @@ def check(site, *, local_preview=False, version="latest", edition="dev", languag
     for root, folder in roots.items():
         if edition != "dev":
             check_release_pages(documents, root, edition)
+        elif folder != SNAPSHOT and PUBLISHED_PREVIEW:
+            install = documents[root / "install.html"].get_text()
+            if f"vba-edit=={PUBLISHED_PREVIEW}" not in install or f"vba_edit-{PUBLISHED_PREVIEW}-" not in install:
+                raise ValueError(f"{root}: missing preview wheel instructions")
 
         def examples(docs):
             return Counter(

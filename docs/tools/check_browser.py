@@ -19,7 +19,7 @@ def check_page(page, root, language):
     assert page.locator("html.dark").count() == 1
     assert page.locator("html").get_attribute("lang") == language
     assert page.locator(".vba-languages [aria-current]").inner_text() == language.upper()
-    default = "installed" if page.locator(".vba-edition.prerelease").count() else "uvx"
+    default = "installed" if page.locator(".vba-edition.dev").count() else "uvx"
     assert page.locator(f'.setup [data-run="{default}"]').get_attribute("aria-pressed") == "true"
     assert page.locator(".vba-picker").count() == 0
     for app in ("excel", "word", "powerpoint", "access"):

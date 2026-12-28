@@ -10,7 +10,6 @@ from datetime import UTC, datetime, timedelta
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from unittest.mock import Mock, patch
-from urllib.error import HTTPError
 
 import pytest
 import yaml
@@ -90,11 +89,8 @@ def publish_job(name):
     return re.split(r"^  [\w-]+:", body, maxsplit=1, flags=re.MULTILINE)[0]
 
 
-def test_prerelease_handbook_can_fast_forward_existing_branch():
-    job = publish_job("prerelease-handbook")
-    assert "fetch-depth: 0" in job
-    assert "run: git push origin HEAD:refs/heads/prerelease" in job
-    assert "--force" not in job
+def test_publishing_does_not_move_a_documentation_branch():
+    assert "git push" not in workflow("publish.yaml")
 
 
 def test_binary_releases_run_gate_before_building_and_attaching():
@@ -219,73 +215,42 @@ def test_release_requires_dev_tip(gate, checkout, monkeypatch):
         assert git.call_args.args[0][-1] == "refs/heads/dev"
 
 
-def test_handbook_entrypoint(gate, checkout, monkeypatch):
-    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "--handbook"])
-    monkeypatch.setenv("READTHEDOCS_GIT_IDENTIFIER", "prerelease")
-    with patch("subprocess.check_output", return_value=SHA), patch.object(gate, "check_handbook") as handbook:
-        gate.main()
-        handbook.assert_called_once_with("prerelease", TAG[1:], SHA)
+@pytest.mark.parametrize(
+    "alias,ref,version,expected",
+    [
+        ("latest", "dev", TAG[1:], "dev"),
+        ("latest", "dev", "0.6.1", "dev"),
+        ("stable", "v0.6.1", "0.6.1", "0.6.1"),
+        ("stable", TAG, TAG[1:], None),
+        ("latest", "feature/docs", TAG[1:], None),
+        ("prerelease", "prerelease", TAG[1:], None),
+        ("v0.6.1", "v0.6.1", "0.6.1", None),
+        ("latest", "v0.6.1", "0.6.1", None),
+        ("stable", "dev", "0.6.1", None),
+    ],
+)
+def test_handbook_editions(gate, monkeypatch, alias, ref, version, expected):
+    from docs.edition import resolve_edition
+
+    monkeypatch.setenv("READTHEDOCS_VERSION", alias)
+    monkeypatch.setenv("READTHEDOCS_VERSION_TYPE", "tag" if ref.startswith("v") else "branch")
+    if expected:
+        gate.check_handbook(ref, version)
+        assert resolve_edition(ref, alias) == expected
+    else:
+        with pytest.raises(SystemExit) as cancelled:
+            gate.check_handbook(ref, version)
+        assert cancelled.value.code == 183
+        with pytest.raises(ValueError):
+            resolve_edition(ref, alias)
 
 
-def test_latest_handbook_follows_dev_without_a_release(gate, monkeypatch):
-    monkeypatch.setenv("READTHEDOCS_VERSION", "latest")
-    gate.check_handbook("dev", TAG[1:], SHA)
-    with pytest.raises(SystemExit) as cancelled:
-        gate.check_handbook("feature/docs", TAG[1:], SHA)
-    assert cancelled.value.code == 183
-
-
-@pytest.mark.parametrize("ref", ["dev", "latest", "v0.6.1", TAG, "feature/docs"])
-def test_branch_push_or_bare_tag_cannot_publish_preview(gate, ref, monkeypatch):
-    monkeypatch.setenv("READTHEDOCS_VERSION", "prerelease")
-    with pytest.raises(SystemExit) as cancelled:
-        gate.check_handbook(ref, TAG[1:], SHA)
-    assert cancelled.value.code == 183
-
-
-def test_stable_handbook(gate, monkeypatch):
+def test_stable_requires_matching_package_version(gate, monkeypatch):
+    monkeypatch.setenv("READTHEDOCS_VERSION", "stable")
     monkeypatch.setenv("READTHEDOCS_VERSION_TYPE", "tag")
-    gate.check_handbook("v0.6.1", "0.6.1", SHA)
-
-
-@pytest.mark.parametrize("annotated", [False, True])
-def test_handbook_checks_published_tag_and_peeled_commit(gate, annotated):
-    def response(_url, timeout):
-        return io.BytesIO(json.dumps(release()).encode())
-
-    gate.urlopen = response
-    refs = f"{SHA}\trefs/tags/{TAG}"
-    if annotated:
-        refs = f"{'b' * 40}\trefs/tags/{TAG}\n{refs}^{{}}"
-    with patch("subprocess.check_output", return_value=refs):
-        gate.check_handbook("prerelease", TAG[1:], SHA)
-        with pytest.raises(ValueError, match="commit"):
-            gate.check_handbook("prerelease", TAG[1:], "c" * 40)
-
-
-@pytest.mark.parametrize("status", [403, 429])
-def test_handbook_rate_limit_is_retried_then_reported(gate, status):
-    error = HTTPError("https://api.github.com", status, "limited", {}, None)
-    gate.urlopen = Mock(side_effect=error)
-    with patch("time.sleep") as sleep, pytest.raises(SystemExit, match="rate limit"):
-        gate.check_handbook("prerelease", TAG[1:], SHA)
-    assert 1 < gate.urlopen.call_count <= 4
-    assert sleep.call_count == gate.urlopen.call_count - 1
-
-
-def test_handbook_retry_still_checks_commit(gate):
-    limited = HTTPError("https://api.github.com", 429, "limited", {}, None)
-    gate.urlopen = Mock(side_effect=[limited, io.BytesIO(json.dumps(release()).encode())])
-    with patch("time.sleep"), patch("subprocess.check_output", return_value=f"{SHA}\trefs/tags/{TAG}"):
-        with pytest.raises(ValueError, match="commit"):
-            gate.check_handbook("prerelease", TAG[1:], "c" * 40)
-
-
-def test_handbook_does_not_retry_missing_release(gate):
-    gate.urlopen = Mock(side_effect=HTTPError("https://api.github.com", 404, "missing", {}, None))
-    with patch("time.sleep") as sleep, pytest.raises(HTTPError):
-        gate.check_handbook("prerelease", TAG[1:], SHA)
-    sleep.assert_not_called()
+    with pytest.raises(SystemExit) as cancelled:
+        gate.check_handbook("v0.6.0", "0.6.1")
+    assert cancelled.value.code == 183
 
 
 def test_manual_recovery_excludes_prereleases_and_yanked_versions(gate):
@@ -344,17 +309,3 @@ def test_sync_wrapper_version_pin_and_changelog(gate, tmp_path, version):
     assert metadata["urls"]["Changelog"].endswith(f"/blob/v{version}/CHANGELOG.md")
     assert "check_release.py --sync-wrappers" in publish_job("publish-satellites")
     assert "../gate/.github/scripts/check_release.py --sync-wrappers" in publish_job("publish-satellites-manual")
-
-
-@pytest.mark.parametrize(
-    "ref,expected",
-    [("dev", "dev"), ("v0.6.1", "0.6.1"), ("prerelease", "0.6.1a1"), ("0.6.1.dev1", None), ("stable", None)],
-)
-def test_build_edition_requires_recognised_ref(ref, expected):
-    from docs.edition import resolve_edition
-
-    if expected:
-        assert resolve_edition(ref, "0.6.1a1") == expected
-    else:
-        with pytest.raises(ValueError):
-            resolve_edition(ref, "0.6.1a1")
