@@ -49,14 +49,16 @@ jobs:
       with:
         version-file: .github/uv/requirements.txt
 
+    - name: Audit the locked package environment
+      run: |
+        uv sync --locked --group release --no-install-project
+        uv run --no-sync pip-audit
+
     - name: Build the package
-      run: uv build
+      run: uv build --no-build-isolation --python .venv/bin/python
 
     - name: Verify package
-      run: uv run --locked --extra dev twine check dist/*
-
-    - name: Security audit
-      run: uv run --locked --group audit pip-audit
+      run: .venv/bin/twine check dist/*
 
     - name: Publish to Test PyPI
       if: github.event.release.prerelease == true
@@ -93,17 +95,22 @@ jobs:
     - name: Sync satellite versions to release tag
       run: python .github/scripts/check_release.py --sync-wrappers
 
+    - name: Audit locked wrapper build tools
+      run: |
+        uv sync --locked --only-group release
+        uv run --no-sync pip-audit
+
     - name: Build satellite packages
       run: |
         mkdir -p satellite-dist
         for pkg in $SATELLITE_PKGS; do
           rm -rf packages/$pkg/dist
-          uv build packages/$pkg
+          uv build --no-build-isolation --python "$PWD/.venv/bin/python" packages/$pkg
           cp packages/$pkg/dist/* satellite-dist/
         done
 
     - name: Verify satellite packages
-      run: uv run --locked --extra dev twine check satellite-dist/*
+      run: .venv/bin/twine check satellite-dist/*
 
     - name: Publish satellites to Test PyPI
       if: github.event.release.prerelease == true
@@ -172,17 +179,24 @@ jobs:
     - name: Sync satellite versions to release version
       run: python ../gate/.github/scripts/check_release.py --sync-wrappers
 
+    - name: Audit locked wrapper build tools
+      working-directory: gate
+      run: |
+        python .github/scripts/check_lock.py
+        uv sync --locked --only-group release
+        uv run --no-sync pip-audit
+
     - name: Build satellite packages
       run: |
         mkdir -p satellite-dist
         for pkg in $SATELLITE_PKGS; do
           rm -rf packages/$pkg/dist
-          uv build packages/$pkg
+          uv build --no-build-isolation --python "$PWD/../gate/.venv/bin/python" packages/$pkg
           cp packages/$pkg/dist/* satellite-dist/
         done
 
     - name: Verify satellite packages
-      run: uvx twine check satellite-dist/*
+      run: ../gate/.venv/bin/twine check satellite-dist/*
 
     - name: Publish satellites to PyPI
       uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

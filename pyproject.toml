@@ -35,6 +35,7 @@ dependencies = [
 dev = [
     "ruff",
     "pytest",
+    "pyyaml",
     "pytest-cov>=4.0.0",
     "pytest-timeout>=2.0.0",
     "twine",
@@ -48,7 +49,9 @@ all = ["xlwings>=0.28.0"]
 exclude-newer = "7 days"
 
 [dependency-groups]
-binary = ["pyinstaller", "setuptools>=77.0.3", "wheel"]
+backend = ["setuptools>=77.0.3", "wheel"]
+binary = ["pyinstaller", {include-group = "backend"}]
+release = ["twine", {include-group = "backend"}, {include-group = "audit"}]
 audit = ["pip-audit", "pip"]
 
 [tool.setuptools.packages.find]

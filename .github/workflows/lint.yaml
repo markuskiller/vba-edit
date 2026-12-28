@@ -9,10 +9,6 @@ on:
         - 'README.md'
         - 'AUTHORS.md'
         - 'LICENSE'
-        - '.github/**'
-        - '!.github/workflows/**'
-        - '!.github/scripts/**'
-        - '!.github/uv/**'
     pull_request:
       branches: [dev]
       paths-ignore:
@@ -21,10 +17,6 @@ on:
         - 'README.md'
         - 'AUTHORS.md'
         - 'LICENSE'
-        - '.github/**'
-        - '!.github/workflows/**'
-        - '!.github/scripts/**'
-        - '!.github/uv/**'
     workflow_call:
     workflow_dispatch:
 
