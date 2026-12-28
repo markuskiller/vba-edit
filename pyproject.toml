@@ -29,8 +29,6 @@ dependencies = [
     "pywin32 >= 224;platform_system=='Windows'",
     "watchfiles>=1.1.1",                         # replaced watchgod; 1.1.1+ required for Python 3.14
     "rich>=13.0.0",                              # Modern terminal output with colors
-    "ttkbootstrap>=2.2.4",                       # GUI framework for config-gen; 2.2.4+ allows Pillow 13
-    "pillow>=13.0.0",                            # Security floor: the 2026 Pillow advisories are fixed only in 13.0.0
 ]
 
 [project.optional-dependencies]

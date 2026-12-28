@@ -68,18 +68,20 @@ def config_gen(work: Path) -> None:
     )
     window = ConfigGenApp("excel")
     try:
-        window._sash_y = 1245  # Fit the General tab through the module filters above a compact TOML preview.
+        window._sash_y = 1420  # Fit the General tab through the module filters above a compact TOML preview.
         original = filedialog.askopenfilename
         filedialog.askopenfilename = lambda **_kwargs: str(sample)
         try:
             window._load_config()
         finally:
             filedialog.askopenfilename = original
-        window.geometry("1700x1810")
+        window.geometry("1580x1720+0+0")
         for _ in range(20):
             window.update_idletasks()
             window.update()
             time.sleep(0.05)
+        window.preview_text.yview("5.0")
+        window.update()
         capture(int(window.wm_frame(), 16), IMAGES / "config-gen.png", max_width=1200)
     finally:
         window.destroy()

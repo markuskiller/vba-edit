@@ -2,8 +2,6 @@
 
 Provides a graphical wizard to create TOML configuration files
 for the vba-edit CLI tools without hand-editing TOML syntax.
-
-ttkbootstrap is included in the standard vba-edit install.
 """
 
 from __future__ import annotations
@@ -17,18 +15,10 @@ import tkinter.messagebox as messagebox
 import tomllib
 from datetime import date, time
 from pathlib import Path
+from tkinter import ttk
 from typing import Sequence
 
 from vba_edit import __version__ as VBA_EDIT_VERSION
-
-try:
-    import ttkbootstrap as ttk  # type: ignore[import-untyped]
-
-    _Window = ttk.Window
-    _HAS_TTKBOOTSTRAP = True
-except ImportError:
-    _Window = object  # The entry point reports the missing dependency before constructing the window.
-    _HAS_TTKBOOTSTRAP = False
 
 # ── Common constant lists ──────────────────────────────────────────────────────
 
@@ -129,7 +119,6 @@ class _FileBrowseRow:
             parent,
             text="Browse…",
             command=self._browse,
-            bootstyle="info-outline",  # type: ignore[call-arg]
             width=9,
         ).grid(row=row, column=2, padx=(0, 4), pady=3)
 
@@ -283,27 +272,61 @@ def build_toml(
 # ── Main application ───────────────────────────────────────────────────────────
 
 
-class ConfigGenApp(_Window):  # type: ignore[misc]
+def _apply_dark_theme(window: tk.Tk) -> None:
+    """Use built-in clam controls and matching colors for classic Tk widgets."""
+    bg, field, button, line, fg = "#23272e", "#171b21", "#343b45", "#47505c", "#e4e9ef"
+    window.configure(bg=bg)
+    style = ttk.Style(window)
+    style.theme_use("clam")
+    style.configure(
+        ".",
+        background=bg,
+        foreground=fg,
+        fieldbackground=field,
+        bordercolor=line,
+        lightcolor=bg,
+        darkcolor=bg,
+        arrowcolor=fg,
+        insertcolor=fg,
+        focuscolor="#87b9dd",
+    )
+    style.configure("TButton", background=button, padding=(8, 4), lightcolor=button, darkcolor=button)
+    style.configure("TNotebook.Tab", background=field, padding=(14, 5))
+    style.configure("TScrollbar", background=button, troughcolor=field)
+    style.configure("TEntry", padding=4, lightcolor=field, darkcolor=field)
+    style.map(".", background=[("active", "#414b59")], foreground=[("disabled", "#929cab")])
+    style.map("TNotebook.Tab", background=[("selected", bg), ("active", button)])
+    style.map("TCombobox", fieldbackground=[("disabled", bg), ("readonly", field)], background=[("disabled", button)])
+    for widget in ("TCheckbutton", "TRadiobutton"):
+        style.configure(widget, indicatorbackground=field, indicatorforeground=field)
+        style.map(widget, indicatorbackground=[("selected", "#95c8f2"), ("active", button)])
+    window.option_add("*Canvas.background", bg)
+    window.option_add("*Panedwindow.background", line)
+    window.option_add("*Text.background", field)
+    window.option_add("*Text.foreground", fg)
+    window.option_add("*TCombobox*Listbox.background", field)
+    window.option_add("*TCombobox*Listbox.foreground", fg)
+
+
+class ConfigGenApp(tk.Tk):
     """Main application window for the vba-edit Config File Generator."""
 
     def __init__(self, app: str | None = None) -> None:
         self.app = app  # "excel" | "word" | "access" | "powerpoint" | None
         self._extra_config: dict = {}
-        title = _app_title(app)
-        super().__init__(
-            title=title,
-            themename="darkly",
-            resizable=(True, True),
-        )
+        super().__init__()
+        self.title(_app_title(app))
+        _apply_dark_theme(self)
         icon_path = _app_asset_path(self.app, "ico")
         if icon_path.exists():
             self.iconbitmap(str(icon_path))
 
-        # Fixed window size — adjust per display if needed
-        w, h, sash_y = 1700, 1500, 590
-        self.geometry(f"{w}x{h}")
-        self.minsize(700, 580)
-        self._sash_y = sash_y
+        scale = self.winfo_fpixels("1i") / 96
+        width = min(round(790 * scale), self.winfo_screenwidth() - 40)
+        height = min(round(848 * scale), self.winfo_screenheight() - round(90 * scale))
+        self.geometry(f"{width}x{height}")
+        self.minsize(min(width, round(700 * scale)), min(height, round(580 * scale)))
+        self._sash_y = round(height * 0.67)
         self._build_ui()
         self._update_preview()
 
@@ -323,19 +346,17 @@ class ConfigGenApp(_Window):  # type: ignore[misc]
             title_frame,
             text=app_label,
             font=("Segoe UI", 12, "bold"),
-            bootstyle="info",  # type: ignore[call-arg]
         ).pack(side="left")
         ttk.Label(
             title_frame,
             text=f"  Default file name: {_default_config_name(self.app)}",
             font=("Segoe UI", 9),
-            bootstyle="light",  # type: ignore[call-arg]
         ).pack(side="left")
 
         ttk.Separator(self).pack(fill="x")
 
         # Main split: PanedWindow — notebook (top) / TOML preview (bottom, resizable)
-        paned = tk.PanedWindow(self, orient=tk.VERTICAL, sashwidth=7, sashrelief="groove")
+        paned = tk.PanedWindow(self, orient=tk.VERTICAL, sashwidth=7, sashrelief="flat")
         paned.pack(fill="both", expand=True, padx=8, pady=4)
 
         # Upper pane: tabbed form
@@ -376,30 +397,26 @@ class ConfigGenApp(_Window):  # type: ignore[misc]
         bf.pack(fill="x")
         ttk.Button(
             bf,
-            text="↻  Refresh Preview",
+            text="Refresh Preview",
             command=self._update_preview,
-            bootstyle="info-outline",  # type: ignore[call-arg]
             width=18,
         ).pack(side="left", padx=4)
         ttk.Button(
             bf,
-            text="📂  Open Config…",
+            text="Open Config…",
             command=self._load_config,
-            bootstyle="info-outline",  # type: ignore[call-arg]
             width=16,
         ).pack(side="left", padx=4)
         ttk.Button(
             bf,
-            text="✕  Close",
+            text="Close",
             command=self.destroy,
-            bootstyle="secondary-outline",  # type: ignore[call-arg]
             width=12,
         ).pack(side="right", padx=4)
         ttk.Button(
             bf,
-            text="💾  Save Config…",
+            text="Save Config…",
             command=self._save_config,
-            bootstyle="success",  # type: ignore[call-arg]
             width=16,
         ).pack(side="right", padx=4)
 
@@ -445,7 +462,6 @@ class ConfigGenApp(_Window):  # type: ignore[misc]
             inner,
             text="    Placeholders: {file.name}, {file.path}, {file.fullname}, {file.vbaproject}, {config.path}",
             font=("Segoe UI", 8),
-            bootstyle="light",  # type: ignore[call-arg]
         ).grid(row=row, column=0, columnspan=3, sticky="w", padx=4, pady=(0, 4))
         row += 1
         self._logfile_row = _FileBrowseRow(
@@ -484,8 +500,11 @@ class ConfigGenApp(_Window):  # type: ignore[misc]
             rb.grid(row=row, column=0, columnspan=2, sticky="w", padx=20, pady=2)
             if val == "custom":
                 self._encoding_combo = ttk.Combobox(
-                    inner, values=ENCODINGS, width=18, state="disabled", bootstyle="info"
-                )  # type: ignore[call-arg]
+                    inner,
+                    values=ENCODINGS,
+                    width=18,
+                    state="disabled",
+                )
                 self._encoding_combo.set("cp1252")
                 self._encoding_combo.grid(row=row, column=2, sticky="w", padx=(0, 4), pady=2)
                 self._encoding_combo.bind("<<ComboboxSelected>>", lambda _e: self._update_preview())
@@ -517,21 +536,16 @@ class ConfigGenApp(_Window):  # type: ignore[misc]
                 inner,
                 text="  ℹ NOTE: Access VBA does not support UserForms — form modules are not exported/imported.",
                 font=("Segoe UI", 8),
-                bootstyle="warning",  # type: ignore[call-arg]
             ).grid(row=row, column=0, columnspan=3, sticky="w", padx=8, pady=(4, 8))
             row += 1
-        for i, (key, label) in enumerate(bool_opts):
+        for key, label in bool_opts:
             var = tk.BooleanVar()
             self._bool_vars[key] = var
             var.trace_add("write", lambda *_: self._update_preview())
-            col_offset = (i % 2) * 2  # two-column layout
-            ttk.Checkbutton(
-                inner,
-                text=label,
-                variable=var,
-                bootstyle="round-toggle",  # type: ignore[call-arg]
-            ).grid(row=row + (i // 2), column=col_offset, columnspan=2, sticky="w", padx=20, pady=3)
-        row += (len(bool_opts) + 1) // 2 + 1
+            ttk.Checkbutton(inner, text=label, variable=var).grid(
+                row=row, column=0, columnspan=3, sticky="w", padx=20, pady=3
+            )
+            row += 1
 
         # ── Module filter ─────────────────────────────────────────────────────
         row = self._add_section(inner, "Module Filter  (edit / export / import)", row)
@@ -550,7 +564,6 @@ class ConfigGenApp(_Window):  # type: ignore[misc]
             inner,
             text='    Separate patterns with spaces or commas. Quote names with spaces, e.g. Module1 "Third Party/*".',
             font=("Segoe UI", 8),
-            bootstyle="light",  # type: ignore[call-arg]
         ).grid(row=row, column=0, columnspan=3, sticky="w", padx=4, pady=(0, 4))
         row += 1
         self._include_var.trace_add("write", lambda *_: self._update_preview())
@@ -582,7 +595,6 @@ class ConfigGenApp(_Window):  # type: ignore[misc]
             tab,
             text="    Default when empty: {document}_refs.toml",
             font=("Segoe UI", 8),
-            bootstyle="light",  # type: ignore[call-arg]
         ).grid(row=row, column=0, columnspan=3, sticky="w", padx=4, pady=(0, 12))
         row += 1
 
@@ -601,7 +613,6 @@ class ConfigGenApp(_Window):  # type: ignore[misc]
                 tab,
                 text=label,
                 variable=var,
-                bootstyle="round-toggle",  # type: ignore[call-arg]
             ).grid(row=row, column=0, columnspan=3, sticky="w", padx=20, pady=4)
             row += 1
 
@@ -754,7 +765,6 @@ class ConfigGenApp(_Window):  # type: ignore[misc]
             parent,
             text=title,
             font=("Segoe UI", 9, "bold"),
-            bootstyle="light",  # type: ignore[call-arg]
         ).grid(row=row, column=0, columnspan=3, sticky="w", padx=8, pady=(2, 4))
         return row + 1
 
@@ -762,19 +772,13 @@ class ConfigGenApp(_Window):  # type: ignore[misc]
 # ── Entry point ───────────────────────────────────────────────────────────────
 
 
-def _require_ttkbootstrap() -> None:
-    """Exit with a helpful message if ttkbootstrap is not installed."""
-    if not _HAS_TTKBOOTSTRAP:
-        print(
-            "Error: ttkbootstrap is required for the Config Generator.\nInstall it with:  pip install ttkbootstrap",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-
-
 def config_gen_main(app: str | None = None) -> None:
     """Launch the app-specific Config Generator (used by excel-vba config-gen etc.)."""
-    _require_ttkbootstrap()
+    if sys.platform == "win32":
+        import ctypes
+
+        # Enable system DPI scaling before Tk creates its first window.
+        ctypes.windll.user32.SetProcessDPIAware()
     ConfigGenApp(app=app).mainloop()
 
 
@@ -785,8 +789,7 @@ def wizard_main() -> None:
     check → app picker → config form → launch panel) is implemented in a
     follow-up step.
     """
-    _require_ttkbootstrap()
-    ConfigGenApp(app=None).mainloop()
+    config_gen_main()
 
 
 def main() -> None:

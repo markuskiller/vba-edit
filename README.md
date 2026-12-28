@@ -78,10 +78,10 @@ By default, [`edit`](https://vba-edit.readthedocs.io/en/stable/edit.html) sends 
 
 Run `uvx excel-vba config-gen` to open the [Config Generator](https://vba-edit.readthedocs.io/en/stable/config-gen.html). Choose your workbook, source folder, header mode and module filters. The **TOML Preview** updates as you go.
 
-<a href="https://raw.githubusercontent.com/markuskiller/vba-edit/1db07793f8e6e80a374b82571fb21d02342eb9f2/website/public/assets/img/config-gen.png">
+<a href="https://raw.githubusercontent.com/markuskiller/vba-edit/569bf15f02e79c63cadefcd3f5885a8839674eed/docs/_static/img/config-gen.png">
   <picture>
-    <source srcset="https://raw.githubusercontent.com/markuskiller/vba-edit/1db07793f8e6e80a374b82571fb21d02342eb9f2/website/public/assets/img/config-gen.png">
-    <img src="https://raw.githubusercontent.com/markuskiller/vba-edit/1db07793f8e6e80a374b82571fb21d02342eb9f2/website/public/assets/img/config-gen.png" width="760" alt="Excel Config Generator for Budget.xlsm showing embedded headers, module filters and the resulting TOML preview">
+    <source srcset="https://raw.githubusercontent.com/markuskiller/vba-edit/569bf15f02e79c63cadefcd3f5885a8839674eed/docs/_static/img/config-gen.png">
+    <img src="https://raw.githubusercontent.com/markuskiller/vba-edit/569bf15f02e79c63cadefcd3f5885a8839674eed/docs/_static/img/config-gen.png" width="760" alt="Excel Config Generator for Budget.xlsm showing embedded headers, module filters and the resulting TOML preview">
   </picture>
 </a>
 
