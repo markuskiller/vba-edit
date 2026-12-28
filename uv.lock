@@ -1442,7 +1442,7 @@ wheels = [
 
 [[package]]
 name = "vba-edit"
-version = "0.6.1a4"
+version = "0.6.1a5"
 source = { editable = "." }
 dependencies = [
     { name = "pywin32", marker = "sys_platform == 'win32'" },

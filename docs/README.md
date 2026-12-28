@@ -185,7 +185,7 @@ as the default and leave the separate `0.5.1` archive active in both languages.
    Check both languages and the single **Unreleased** changelog section. To preview the
    exact installation commands offline, set both `READTHEDOCS_GIT_IDENTIFIER` and
    `READTHEDOCS_VERSION` to `prerelease` and run the build above with `--both`. Wait for the checks on `dev`.
-2. Publish a GitHub **pre-release** with a new tag such as `v0.6.1a4` targeting the current
+2. Publish a GitHub **pre-release** with a new tag such as `v0.6.1a5` targeting the current
    `dev` commit. A draft, a branch push or a tag alone cannot publish a pre-release.
 3. The publish workflow verifies the tag, package version and branch, uploads the core and
    wrappers to TestPyPI, then fast-forwards the `prerelease` branch to the same commit.
