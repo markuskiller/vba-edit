@@ -14,6 +14,10 @@ on:
         required: true
         type: string
 
+# Also cover wrapper subprojects and recovery builds from older tags.
+env:
+  UV_EXCLUDE_NEWER: "7 days"
+
 permissions:
   contents: read       # Required to checkout code
   id-token: write      # Required for Trusted Publishers (OIDC)
@@ -42,15 +46,17 @@ jobs:
 
     - name: Install uv
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version-file: .github/uv/requirements.txt
 
     - name: Build the package
       run: uv build
 
     - name: Verify package
-      run: uv run --with twine twine check dist/*
+      run: uv run --locked --extra dev twine check dist/*
 
     - name: Security audit
-      run: uv run --with pip-audit pip-audit
+      run: uv run --locked --group audit pip-audit
 
     - name: Publish to Test PyPI
       if: github.event.release.prerelease == true
@@ -81,6 +87,8 @@ jobs:
 
     - name: Install uv
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version-file: .github/uv/requirements.txt
 
     - name: Sync satellite versions to release tag
       run: python .github/scripts/check_release.py --sync-wrappers
@@ -95,7 +103,7 @@ jobs:
         done
 
     - name: Verify satellite packages
-      run: uv run --with twine twine check satellite-dist/*
+      run: uv run --locked --extra dev twine check satellite-dist/*
 
     - name: Publish satellites to Test PyPI
       if: github.event.release.prerelease == true
@@ -158,6 +166,8 @@ jobs:
 
     - name: Install uv
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version-file: gate/.github/uv/requirements.txt
 
     - name: Sync satellite versions to release version
       run: python ../gate/.github/scripts/check_release.py --sync-wrappers
@@ -172,7 +182,7 @@ jobs:
         done
 
     - name: Verify satellite packages
-      run: uv run --with twine twine check satellite-dist/*
+      run: uvx twine check satellite-dist/*
 
     - name: Publish satellites to PyPI
       uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

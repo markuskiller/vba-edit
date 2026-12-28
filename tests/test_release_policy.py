@@ -3,7 +3,9 @@
 import io
 import json
 import re
+import runpy
 import sys
+from datetime import UTC, datetime, timedelta
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -19,6 +21,36 @@ TAG = "v0.6.1a1"
 
 def workflow(name):
     return (GITHUB / "workflows" / name).read_text(encoding="utf-8")
+
+
+def test_lock_age_checks_every_artifact_including_late_wheels():
+    check_lock = runpy.run_path(str(GITHUB / "scripts" / "check_lock.py"))["check_lock"]
+    now = datetime(2026, 12, 28, 12, tzinfo=UTC)
+    cutoff = now - timedelta(days=7)
+    package = {
+        "name": "example",
+        "version": "1.0",
+        "source": {"registry": "https://pypi.org/simple"},
+        "sdist": {"upload-time": cutoff.isoformat()},
+        "wheels": [{"upload-time": cutoff.isoformat()}],
+    }
+    lock = {"package": [{"source": {"editable": "."}}, package]}
+    check_lock(lock, now)
+    package["wheels"].append({"upload-time": (cutoff + timedelta(seconds=1)).isoformat()})
+    with pytest.raises(ValueError, match="example==1.0 is too new"):
+        check_lock(lock, now)
+
+
+def test_binaries_use_the_audited_lock_without_resolving_again():
+    tests = workflow("test.yaml")
+    assert tests.index("check_lock.py") < tests.index("uv sync --locked") < tests.index("pip-audit")
+    assert "--group binary" in tests
+    binaries = workflow("build-binaries.yml")
+    assert binaries.index("uv sync --locked --group binary") < binaries.index(
+        "uv run --no-sync python create_binaries.py"
+    )
+    assert "uv export --locked" in binaries
+    assert "uv run --locked --group audit pip-audit" in workflow("publish.yaml")
 
 
 def publish_job(name):

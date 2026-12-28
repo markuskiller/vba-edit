@@ -9,7 +9,8 @@ build:
       - python .github/scripts/check_release.py --handbook
     # Custom HTML builds don't run the default Sphinx dependency installation.
     install:
-      - python -m pip install -r docs/requirements.txt
+      - python -m pip install --no-deps -r .github/uv/requirements.txt
+      - uv pip install --python "$(command -v python)" --exclude-newer "7 days" -r docs/requirements.txt
     build:
       html:
         - python docs/build_rtd.py

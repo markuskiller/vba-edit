@@ -14,6 +14,7 @@ on:
       - '.github/**'
       - '!.github/workflows/**'
       - '!.github/scripts/**'
+      - '!.github/uv/**'
   pull_request:
     branches: [dev, main]
     paths-ignore:
@@ -27,6 +28,7 @@ on:
       - '.github/**'
       - '!.github/workflows/**'
       - '!.github/scripts/**'
+      - '!.github/uv/**'
   workflow_call:
   workflow_dispatch:
 
@@ -47,24 +49,24 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
-          cache: "pip"
+      - name: Check locked artifact ages
+        run: python .github/scripts/check_lock.py
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version-file: .github/uv/requirements.txt
+          python-version: ${{ matrix.python-version }}
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip setuptools wheel
-          python -m pip install .[dev]
+      - name: Install locked dependencies
+        run: uv sync --locked --extra dev --group binary --group audit --no-editable
 
-      - name: Security audit with pip-audit
-        run: |
-          python -m pip install pip-audit
-          pip-audit
+      - name: Audit installed packages
+        run: uv run --no-sync pip-audit
 
-      # The real CLI parsers used in this check import pywin32.
       - name: Check documentation commands and config keys
         if: matrix.python-version == '3.13'
-        run: python docs/tools/check_commands.py
+        run: uv run --no-sync python docs/tools/check_commands.py
 
       - name: Run Pytest
-        timeout-minutes: 15  # Prevent runaway tests from blocking CI
-        run: |
-          pytest -m "not integration and not gui"
+        timeout-minutes: 15
+        run: uv run --no-sync pytest -m "not integration and not gui"

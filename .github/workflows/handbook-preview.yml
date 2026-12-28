@@ -7,6 +7,7 @@ on:
       - '.readthedocs.yaml'
       - 'pyproject.toml'
       - 'docs/**'
+      - '.github/uv/**'
       - '.github/workflows/handbook-preview.yml'
   pull_request:
     branches: [dev, main]
@@ -14,6 +15,7 @@ on:
       - '.readthedocs.yaml'
       - 'pyproject.toml'
       - 'docs/**'
+      - '.github/uv/**'
       - '.github/workflows/handbook-preview.yml'
   workflow_dispatch:
 
@@ -33,10 +35,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
-          cache: pip
-          cache-dependency-path: docs/requirements.txt
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version-file: .github/uv/requirements.txt
       - name: Install documentation dependencies
-        run: python -m pip install -r docs/requirements.txt
+        run: uv pip install --system --exclude-newer "7 days" -r docs/requirements.txt
       - name: Check source pages and interactive scripts
         run: |
           python docs/tools/check_site.py
@@ -54,7 +58,7 @@ jobs:
         run: python docs/build_rtd.py --both
       - name: Test interactive examples and search in Chromium
         run: |
-          python -m pip install playwright==1.64.0
+          uv pip install --system --exclude-newer "7 days" playwright==1.64.0
           python -m playwright install --with-deps --only-shell chromium
           python docs/tools/check_browser.py
           READTHEDOCS_VERSION=prerelease python docs/tools/check_browser.py

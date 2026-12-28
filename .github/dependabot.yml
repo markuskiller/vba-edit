@@ -1,25 +1,19 @@
-# To get started with Dependabot version updates, you'll need to specify which
-# package ecosystems to update and where the package manifests are located.
-# Please see the documentation for all configuration options:
-# https://docs.github.com/github/administering-a-repository/configuration-options-for-dependency-updates
-
 version: 2
 updates:
-  # Enable version updates for Python dependencies
-  - package-ecosystem: "pip"
+  # Keep the project manifest and the shared build/test lock in sync.
+  - package-ecosystem: "uv"
     directory: "/"
     target-branch: "dev"
     schedule:
       interval: "weekly"
       day: "monday"
       time: "09:00"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     # NOTE: Satellite packages (packages/excel-vba, word-vba, etc.) are NOT
     # monitored separately. Their only dependency (vba-edit==X.Y.Z) is
     # auto-synced to the release tag by the publish workflow during CI/CD.
-    # Labels removed - create them in GitHub repo settings first:
-    # - dependencies
-    # - python
     commit-message:
       prefix: "deps"
       include: "scope"
@@ -29,11 +23,22 @@ updates:
         update-types:
           - "minor"
           - "patch"
-    # Keep dependencies up-to-date
-    reviewers:
-      - "markuskiller"
     assignees:
       - "markuskiller"
+
+  # The handbook and the pinned uv bootstrap have separate requirements.
+  - package-ecosystem: "pip"
+    directories:
+      - "/docs"
+      - "/.github/uv"
+    target-branch: "dev"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "deps"
 
   # Enable version updates for GitHub Actions
   - package-ecosystem: "github-actions"
@@ -44,13 +49,8 @@ updates:
       day: "monday"
       time: "09:00"
     open-pull-requests-limit: 3
-    # Labels removed - create them in GitHub repo settings first:
-    # - dependencies
-    # - github-actions
     commit-message:
       prefix: "ci"
       include: "scope"
-    reviewers:
-      - "markuskiller"
     assignees:
       - "markuskiller"
