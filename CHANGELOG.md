@@ -7,11 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-**Current pre-release** · [0.6.1a3](https://github.com/markuskiller/vba-edit/releases/tag/v0.6.1a3) · 2026-12-28
+**Current pre-release** · [0.6.1a4](https://github.com/markuskiller/vba-edit/releases/tag/v0.6.1a4) · 2026-12-28
 
 This section covers all changes since [0.6.0](https://github.com/markuskiller/vba-edit/releases/tag/v0.6.0).
 
 ### Changed
+
+- **0.6.1a4** — The hosted English and German handbooks now invoke uv through the Python interpreter that installed it. The application is unchanged from 0.6.1a3.
 
 - **Review saved filters before importing or editing with Rubberduck folders.** Patterns without a slash now match only module and file names. In 0.6.0, `--exclude "Vendor*"` could also skip `Vendor/Parser.bas`. Use `--exclude "Vendor*" "Vendor/*"` to keep both the name and folder exclusions. Likewise, `--include "Util*"` could select files under `Utils` during import or watching. Use `--include "Utils/*"` for that folder.
 - Ctrl+C during `export` or `import` now returns 130 instead of 0. Interrupting `references` or `check` also returns 130. Stopping a clean `edit` session still returns 0. Bidirectional sessions with unresolved changes return 1. A declined interactive export still returns 0. A missing or declined non-interactive confirmation returns 1.
