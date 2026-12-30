@@ -83,7 +83,7 @@ def check_switch(page, base, version):
 
 def main():
     site = Path(os.environ["READTHEDOCS_OUTPUT"]) / "html"
-    version = os.environ.get("READTHEDOCS_VERSION", "latest")
+    version = os.environ["READTHEDOCS_VERSION"]
     both = (site / "en" / version / "index.html").is_file()
     if not both and not (site / "index.html").is_file():
         raise ValueError(f"Build the hosted edition first. No documentation in {site}")

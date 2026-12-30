@@ -93,19 +93,22 @@ def test_publishing_does_not_move_a_documentation_branch():
     assert "git push" not in workflow("publish.yaml")
 
 
-def test_preview_only_follows_a_published_testpypi_release():
-    workflow_data = yaml.load(workflow("publish.yaml"), Loader=yaml.BaseLoader)
-    assert set(workflow_data["on"]) == {"release", "workflow_dispatch"}
-    assert workflow_data["on"]["release"]["types"] == ["published"]
-    job = workflow_data["jobs"]["publish-preview-docs"]
-    assert job["needs"] == "publish-satellites"
-    assert "github.event_name == 'release'" in job["if"]
-    assert "github.ref_type == 'tag'" in job["if"]
-    assert "&& github.event.release.prerelease" in job["if"]
-    assert job["permissions"] == {"contents": "read"}
-    assert job["steps"][0]["with"]["ref"] == "${{ github.sha }}"
-    assert job["steps"][-1]["env"]["READTHEDOCS_TOKEN"] == "${{ secrets.READTHEDOCS_TOKEN }}"
-    assert job["steps"][-1]["run"] == "python .github/scripts/publish_preview.py"
+def test_handbook_ci_covers_the_three_hosted_editions(gate, monkeypatch):
+    steps = yaml.safe_load(workflow("handbook-preview.yml"))["jobs"]["handbook"]["steps"]
+    monkeypatch.setenv("READTHEDOCS_VERSION_TYPE", "tag")
+    editions = set()
+    for step in steps:
+        if step.get("run") != "python docs/build_rtd.py --both":
+            continue
+        tag = step["env"]["READTHEDOCS_GIT_IDENTIFIER"]
+        slug = step["env"]["READTHEDOCS_VERSION"]
+        monkeypatch.setenv("READTHEDOCS_VERSION", slug)
+        gate.check_handbook(tag, tag[1:])
+        if slug == "stable":
+            editions.add("stable")
+        else:
+            editions.add("preview" if re.fullmatch(gate.PRERELEASE, tag) else "archive")
+    assert editions == {"stable", "preview", "archive"}
 
 
 def test_binary_releases_run_gate_before_building_and_attaching():
@@ -233,9 +236,12 @@ def test_release_requires_dev_tip(gate, checkout, monkeypatch):
 @pytest.mark.parametrize(
     "alias,ref,version,expected",
     [
-        ("latest", TAG, TAG[1:], TAG[1:]),
-        ("latest", "v0.6.1b2", "0.6.1b2", "0.6.1b2"),
-        ("latest", "v0.6.1rc3", "0.6.1rc3", "0.6.1rc3"),
+        (TAG, TAG, TAG[1:], TAG[1:]),
+        ("v0.6.1b2", "v0.6.1b2", "0.6.1b2", "0.6.1b2"),
+        ("v0.6.1rc3", "v0.6.1rc3", "0.6.1rc3", "0.6.1rc3"),
+        ("latest", TAG, TAG[1:], None),
+        ("v0.6.1a2", TAG, TAG[1:], None),
+        ("v0.6.1rc", "v0.6.1rc", "0.6.1rc", None),
         ("latest", "dev", TAG[1:], None),
         ("latest", "dev", "0.6.1", None),
         ("stable", "v0.6.1", "0.6.1", "0.6.1"),
@@ -244,7 +250,6 @@ def test_release_requires_dev_tip(gate, checkout, monkeypatch):
         ("prerelease", "prerelease", TAG[1:], None),
         ("v0.6.1", "v0.6.1", "0.6.1", "0.6.1"),
         ("v0.6.0", "v0.6.1", "0.6.1", None),
-        (TAG, TAG, TAG[1:], None),
         ("latest", "v0.6.1", "0.6.1", None),
         ("stable", "dev", "0.6.1", None),
     ],
@@ -265,7 +270,7 @@ def test_handbook_editions(gate, monkeypatch, alias, ref, version, expected):
             resolve_edition(ref, alias)
 
 
-@pytest.mark.parametrize("alias,tag", [("latest", TAG), ("stable", "v0.6.0"), ("v0.6.0", "v0.6.0")])
+@pytest.mark.parametrize("alias,tag", [(TAG, TAG), ("stable", "v0.6.0"), ("v0.6.0", "v0.6.0")])
 @pytest.mark.parametrize("source", ["branch", "wrong_version"])
 def test_handbook_requires_matching_package_and_tag(gate, monkeypatch, alias, tag, source):
     monkeypatch.setenv("READTHEDOCS_VERSION", alias)

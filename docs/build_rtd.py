@@ -16,7 +16,7 @@ def main():
     args = parser.parse_args()
     language = os.environ.get("READTHEDOCS_LANGUAGE", "en")
     version = os.environ["READTHEDOCS_VERSION"]
-    # Both rolling aliases and numbered archives display the checked-out tag.
+    # The stable alias and numbered editions display the checked-out tag.
     ref = os.environ["READTHEDOCS_GIT_IDENTIFIER"]
     edition = resolve_edition(ref, version)
     dest = Path(os.environ["READTHEDOCS_OUTPUT"]) / "html"

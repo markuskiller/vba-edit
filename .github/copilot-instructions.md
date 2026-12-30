@@ -206,7 +206,7 @@ candidate. Git tags prefix the package version with `v`.
 - Pre-releases go through `dev` branch
 - Keep only one public GitHub pre-release. Prepare the replacement as a draft, retire the old pre-release listing while keeping its Git tag, then publish the replacement. Verify that the latest stable release is unchanged.
 - Write cumulative release notes covering all changes since the latest stable release. Never refer to previous pre-releases or link to their listings.
-- Keep both Read the Docs `latest` handbooks current with `dev`. Update `PUBLISHED_PREVIEW` after publication. Keep only `latest`, `stable` (default) and the frozen `0.5.1` archive. See docs/README.md.
+- Update both handbooks on `dev`. Read the Docs builds release tags. Link pre-release notes directly to `https://vba-edit.readthedocs.io/en/<tag>/` and `https://vba-edit.readthedocs.io/de/<tag>/` using the full Git tag. Keep previews hidden, `stable` as default and all numbered stable archives including `0.5.1` visible. See docs/README.md.
 - Keep all alpha, beta and RC changes together under [Unreleased]. Update the current pre-release link and date in place. Give this section its final version heading when the stable release ships.
 - Stable releases merge `dev` → `main`
 - Always update `pyproject.toml` version before release

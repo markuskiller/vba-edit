@@ -43,9 +43,8 @@ This section covers all changes since [0.6.0](https://github.com/markuskiller/vb
 
 ### Maintenance
 
-- The English and German handbooks share a Python installation script in CI and on Read the Docs. The `latest` edition follows `dev` independently of the published preview.
-
-- Package and Windows binary builds share release checks. Manual wrapper recovery uses the published tag. Successive pre-releases can update the handbook branch, and handbook builds report GitHub verification failures.
+- The English and German handbooks share a Python installation script in CI and on Read the Docs. Both build from release tags. Stable releases keep their own handbook URLs, and pre-release notes link directly to the matching preview.
+- Package and Windows binary builds share release checks. Manual wrapper recovery uses the published tag.
 - Aligned changelog links with release tags and shipped licence files in each wrapper. Source archives omit the incomplete test suite. The wheel ships security and author documents separately from licences. Binary builds require a project version and leave the licence file unchanged.
 - Unit tests no longer start Office. Integration tests check running applications before execution and limit cleanup to test documents and instances. CLI tests exercise the checkout across all four applications. Live Office tests no longer use a timeout that terminates the test runner before cleanup.
 - CI now checks release scripts, handbook commands and more Python files for formatting. Removed unused helpers.

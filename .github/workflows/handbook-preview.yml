@@ -47,7 +47,7 @@ jobs:
       - name: Check a pre-release in both languages
         env:
           READTHEDOCS_GIT_IDENTIFIER: v0.6.1rc1
-          READTHEDOCS_VERSION: latest
+          READTHEDOCS_VERSION: v0.6.1rc1
         run: python docs/build_rtd.py --both
       - name: Check the stable template in both languages
         env:
@@ -63,7 +63,7 @@ jobs:
         run: |
           python -m uv pip install --python "$(python -c 'import sys; print(sys.executable)')" --exclude-newer "7 days" playwright==1.64.0
           python -m playwright install --with-deps --only-shell chromium
-          python docs/tools/check_browser.py
+          READTHEDOCS_VERSION=v0.6.1rc1 python docs/tools/check_browser.py
           READTHEDOCS_VERSION=stable python docs/tools/check_browser.py
           READTHEDOCS_VERSION=v0.6.0 python docs/tools/check_browser.py
       - name: Build both Sphinx editions and check links and examples

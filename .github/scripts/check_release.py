@@ -54,7 +54,7 @@ def check_recovery(version, commit):
 def check_handbook(ref, version):
     alias = os.environ.get("READTHEDOCS_VERSION")
     if ref == "v" + version and os.environ.get("READTHEDOCS_VERSION_TYPE") == "tag":
-        if alias == "latest" and re.fullmatch(PRERELEASE, ref):
+        if alias == ref and re.fullmatch(PRERELEASE, ref):
             return
         if alias in ("stable", ref) and re.fullmatch(STABLE, ref):
             return

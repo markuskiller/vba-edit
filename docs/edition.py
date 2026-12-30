@@ -8,7 +8,7 @@ def is_prerelease(edition: str) -> bool:
 
 
 def resolve_edition(ref: str, alias: str) -> str:
-    if alias == "latest" and ref.startswith("v") and is_prerelease(ref[1:]):
+    if alias == ref and ref.startswith("v") and is_prerelease(ref[1:]):
         return ref[1:]
     if alias in ("stable", ref) and re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", ref):
         return ref[1:]

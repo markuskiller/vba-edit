@@ -313,7 +313,7 @@ def check_release_pages(documents, root, edition):
         raise ValueError(f"{root}: stable installation uses TestPyPI")
 
 
-def check(site, *, local_preview=False, version="latest", edition="dev", language="en"):
+def check(site, *, local_preview=False, version=None, edition="dev", language="en"):
     """Verify the hosted edition or the full local site with cross-edition links."""
     site = site.resolve()
     roots = {site / name: folder for name, folder in SOURCES.items()} if local_preview else {site: HERE}
