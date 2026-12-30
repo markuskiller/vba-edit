@@ -66,8 +66,8 @@ its documents, ask the maintainer for help. Never terminate Office processes in 
 
 Obtain the maintainer’s approval before committing, pushing, tagging, publishing or creating a release.
 
-Currently, some developers are new to working with Git, Github and Copilot.
-When working on a feature, suggest which branch to use.
+For contributions, start from `dev` and always target `dev`, never `main`. See [CONTRIBUTING.md](../CONTRIBUTING.md).
+Keep the change focused. Leave unrelated cleanup and release preparation to maintainers.
 
 When the developer asks questions about tools he uses, switch to a different chat reserved for these questions.
 
@@ -156,6 +156,7 @@ When updating CHANGELOG.md:
 - ✅ **SECURITY.md**: Security policy and vulnerability reporting
 - ✅ **LICENSE**: Project license and third-party licenses
 - ✅ **AUTHORS.md**: Contributor recognition
+- ✅ **CONTRIBUTING.md**: How to send a focused pull request to `dev`
 
 ### Private/Local Documentation (Not for GitHub)
 - 🔒 **Testing guides**: Internal test strategies and procedures
@@ -166,7 +167,6 @@ When updating CHANGELOG.md:
 
 ### Future Plans (Post-1.0)
 - 📚 **API documentation**: If/when programmatic usage becomes common
-- 📚 **Contributing guide**: When ready for external contributors
 - 📚 **Tutorials**: Once core features are stable
 
 ---

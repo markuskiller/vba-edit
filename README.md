@@ -100,6 +100,8 @@ uvx excel-vba edit --conf excel-vba.toml
 
 ## Project
 
+Pull requests are welcome. **Start from [`dev`](https://github.com/markuskiller/vba-edit/tree/dev) and target `dev`, never `main`.** See [how to contribute](https://github.com/markuskiller/vba-edit/blob/dev/CONTRIBUTING.md).
+
 [Source](https://github.com/markuskiller/vba-edit) · [Development changelog](https://github.com/markuskiller/vba-edit/blob/dev/CHANGELOG.md) · [Issues](https://github.com/markuskiller/vba-edit/issues) · [Security policy](https://github.com/markuskiller/vba-edit/security/policy) · [BSD 3-Clause license](https://github.com/markuskiller/vba-edit/blob/main/LICENSE)
 
 Inspired by [xlwings](https://www.xlwings.org/). Thanks to [onderhold, russ-who and the other contributors](https://github.com/markuskiller/vba-edit/blob/main/AUTHORS.md).
