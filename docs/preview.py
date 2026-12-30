@@ -21,6 +21,7 @@ from collections import Counter
 from pathlib import Path
 
 from bs4 import BeautifulSoup
+from edition import is_prerelease
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from tools.sources import DOCS as HERE, pages
@@ -37,14 +38,10 @@ def raw(fragment):
     return "~~~{raw} html\n" + str(fragment).strip() + "\n~~~"
 
 
-# Update only after publication on GitHub and TestPyPI. Empty between previews.
-PUBLISHED_PREVIEW = "0.6.1a5"
-
-
 def pin_release(source, edition, language):
     """Pin the current install instructions while leaving historical version notes intact."""
     german = language == "de"
-    if edition == PUBLISHED_PREVIEW:
+    if is_prerelease(edition):
         intro = (
             f"Aktiviere für die Vorabversion {edition} eine neue virtuelle Umgebung. Wechsle in einen leeren Ordner. "
             "Lade nur das vba-edit-Paket von TestPyPI herunter. Beim Installieren holt pip die Abhängigkeiten von PyPI. "
@@ -112,9 +109,8 @@ def prepare(edition, src, language="en"):
         if edition != "dev":
             body = body.replace("<!-- edition -->", f" {edition}")
         (src / f"{slug}.md").write_text(body, encoding="utf-8")
-    version = PUBLISHED_PREVIEW if edition == "dev" else edition
-    if version:
-        pin_release(src, version, language)
+    if edition != "dev":
+        pin_release(src, edition, language)
     return picker_entry(edition, anchors)
 
 
@@ -227,7 +223,7 @@ def picker_entry(edition, anchors):
         "id": edition,
         "base": f"../{edition}/",
         "pages": anchors,
-        "label": "latest" if edition == "dev" else edition,
+        "label": edition,
         "note": "Development" if edition == "dev" else "Legacy",
     }
 
@@ -261,7 +257,7 @@ def build_edition(edition, folder, source, dest, *, local_preview=False, languag
             "-D",
             f"release={edition}",
             "-A",
-            f"published_preview={PUBLISHED_PREVIEW}",
+            f"prerelease={'yes' if is_prerelease(edition) else 'no'}",
             "-D",
             f"html_favicon={static / 'favicon.png'}",
             str(source),
@@ -307,7 +303,13 @@ def check_release_pages(documents, root, edition):
     commands = "\n".join(block.get_text() for block in install.select("pre.cmd"))
     if f"vba-edit=={edition}" not in commands:
         raise ValueError(f"{root}: no pinned install command for {edition}")
-    if "test.pypi.org" in commands:
+    if is_prerelease(edition):
+        if "https://test.pypi.org/simple/" not in commands or f"vba_edit-{edition}-py3-none-any.whl" not in commands:
+            raise ValueError(f"{root}: missing pinned TestPyPI wheel")
+        banner = quick.select_one(".vba-edition.dev")
+        if not banner or edition not in banner.get_text():
+            raise ValueError(f"{root}: missing pre-release label")
+    elif "test.pypi.org" in commands:
         raise ValueError(f"{root}: stable installation uses TestPyPI")
 
 
@@ -325,10 +327,6 @@ def check(site, *, local_preview=False, version="latest", edition="dev", languag
     for root, folder in roots.items():
         if edition != "dev":
             check_release_pages(documents, root, edition)
-        elif folder != SNAPSHOT and PUBLISHED_PREVIEW:
-            install = documents[root / "install.html"].get_text()
-            if f"vba-edit=={PUBLISHED_PREVIEW}" not in install or f"vba_edit-{PUBLISHED_PREVIEW}-" not in install:
-                raise ValueError(f"{root}: missing preview wheel instructions")
 
         def examples(docs):
             return Counter(

@@ -1,9 +1,17 @@
 # vba-edit documentation
 
-Read the development handbook in [English](https://vba-edit.readthedocs.io/en/latest/) or
-[German](https://vba-edit.readthedocs.io/de/latest/). Both `latest` editions build from `dev`.
-The [English](https://vba-edit.readthedocs.io/en/stable/) and [German](https://vba-edit.readthedocs.io/de/stable/)
-stable editions follow the latest final release.
+Read the handbook for your installed version. Use the numbered URL when linking to a specific release.
+
+| Edition | English | German | Source |
+| --- | --- | --- | --- |
+| Stable (default) | [stable](https://vba-edit.readthedocs.io/en/stable/) | [stable](https://vba-edit.readthedocs.io/de/stable/) | Highest final release tag |
+| Rolling preview | [latest](https://vba-edit.readthedocs.io/en/latest/) | [latest](https://vba-edit.readthedocs.io/de/latest/) | Last published pre-release that passed the TestPyPI uploads |
+| Each final release from 0.6.0 onward | [v0.6.0](https://vba-edit.readthedocs.io/en/v0.6.0/) | [v0.6.0](https://vba-edit.readthedocs.io/de/v0.6.0/) | Corresponding `vX.Y.Z` tag |
+| Legacy archive | [0.5.1](https://vba-edit.readthedocs.io/en/0.5.1/) | [0.5.1](https://vba-edit.readthedocs.io/de/0.5.1/) | Frozen `0.5.1` branch |
+
+Update both languages on `dev` alongside the code. **Check handbook** tests changes on GitHub
+and uploads a preview artifact. Public editions change on releases. The first automated
+`latest` update requires the [one-time setup](#project-setup) and a new pre-release.
 
 ## Editing the documentation
 
@@ -110,28 +118,43 @@ uv run --with-editable ../.. capture_screenshots.py C:\Temp\shots-run-1 vbe
 
 ## Project setup
 
-1. Merge the documentation changes into `dev` after **Check handbook** passes. Leave GitHub's default
-   branch unchanged.
-2. Grant the [Read the Docs Community GitHub App](https://github.com/apps/read-the-docs-community/installations/new/)
-   access to `markuskiller/vba-edit`. Sign in to [Read the Docs](https://app.readthedocs.org/) with GitHub.
-3. In **Projects → Add project**, select the repository. Use `vba-edit` if available, English and
-   versioned URLs. Keep the configuration path at the repository root, `.readthedocs.yaml`.
-4. Set **Default branch** to `dev` and **Default version** to `stable`. Configure the
-   automation rules below in both projects before pushing changes.
-5. Under **Settings → Addons**, enable the bottom-right flyout and search.
-6. Follow **View docs** for `stable`. Verify the styles, sidebar, search, and one native version menu.
-   Check the Word and .exe command in `quickstart.html?app=word&run=exe#edit`, copy it, switch back to
-   uvx, then replay an Excel recording. Check version switching once a second edition is active.
+Keep the GitHub integration enabled for both Read the Docs projects. They share the
+[root configuration](../.readthedocs.yaml) and use versioned URLs. Apply the following
+settings in both projects.
 
-Use the confirmed project root for general links after the first successful build. Link stable release notes to `stable` and rolling preview notes to `latest`.
+1. Keep **Default version** set to `stable`. Keep `stable`, `latest`, `0.5.1` and every
+   numbered final release from `v0.6.0` active. Clear **Hidden** for
+   [English v0.6.0](https://app.readthedocs.org/dashboard/vba-edit/version/v0.6.0/edit/)
+   and [German v0.6.0](https://app.readthedocs.org/dashboard/vba-edit-de/version/v0.6.0/edit/)
+   to include them in the version menu. Deactivating a version deletes its hosted files.
+   Keep numbered URLs independent of `stable` and remove any redirects between them.
+2. Under **Settings → Automation rules** in
+   [English](https://app.readthedocs.org/dashboard/vba-edit/rules/) and
+   [German](https://app.readthedocs.org/dashboard/vba-edit-de/rules/), use **Tag** with
+   **Custom match** `^v[0-9]+\.[0-9]+\.[0-9]+$` for both actions. Use one rule per action
+   and leave the webhook filters empty.
+   - **Activate version** keeps each new final tag available as a numbered archive.
+   - **Trigger build for version** limits webhook builds to final tags. Keep this rule
+     enabled even if it is the only build rule. With no build rules, Read the Docs
+     [builds on ordinary pushes again](https://docs.readthedocs.com/platform/stable/automation-rules.html).
+3. Disable competing rules that build branches, pull requests or pre-release tags, or
+   hide or delete archives. Disable pull request builds on Read the Docs. Keep the
+   flyout and search enabled under **Settings → Addons**.
+
+For `latest`, create a [Read the Docs API token](https://app.readthedocs.org/accounts/tokens/)
+with admin access to both projects. Save it once as the repository
+[Actions secret](https://github.com/markuskiller/vba-edit/settings/secrets/actions/new)
+`READTHEDOCS_TOKEN`. The [release workflow](../.github/workflows/publish.yaml) sets the
+Read the Docs **Default branch** field to the published pre-release tag in each project.
+Leave this field alone between releases. The GitHub default branch stays unchanged.
+The stable editions and archives use the existing tag integration independently of this secret.
 
 ## English and German (Switzerland)
 
 The English project `vba-edit` and its German translation `vba-edit-de` build the same commit
-from this repository. Both use `.readthedocs.yaml`, the `dev` branch, `latest` and versioned
-URLs with translations. In the English project's **Settings → Translations**, attach the
+from this repository. In the English project's **Settings → Translations**, attach the
 German project once. Choose **German** on Read the Docs so the public path is
-`/de/latest/`. The text uses Swiss Standard German. Keep the same three editions in
+`/de/latest/`. The text uses Swiss Standard German. Keep the same editions in
 both projects so language links stay on the selected version.
 
 Read the Docs sets `READTHEDOCS_LANGUAGE` to `en` or `de`. Edit the English source and the
@@ -139,35 +162,34 @@ matching [German MyST page](guide/de/) together. Keep the filenames, explicit My
 setup placeholders and recording IDs aligned. The German pages reuse the original CLI
 recordings. The browser translates the controls and the instructions between commands.
 
-To check the language switch locally, add `--both` to the build command below and set
-`READTHEDOCS_VERSION` to `latest`. Serve the resulting `html` directory and open
-<http://127.0.0.1:8766/de/latest/quickstart.html>. The browser test detects this layout
-and checks both languages and the switch between them. CI runs this check on every
-documentation change.
-
 ## What gets built
 
 [build_rtd.py](build_rtd.py) stages the selected MyST files in a temporary directory,
 builds with Sphinx warnings treated as errors and checks links, fragments, interactive controls
 and recordings. It writes `index.html`, chapters and assets directly under `$READTHEDOCS_OUTPUT/html/`.
-The stable build pins its installation, changelog and verification links to the release tag.
-Development builds link to the changelog and verification guide on `dev`.
-The banner warns that some features may be unreleased and links
-to stable docs and the current published preview. The preview version in [preview.py](preview.py)
-is independent of the package version being developed. An empty string hides the preview.
+Hosted builds derive the version, pinned installation commands, changelog and verification
+links from the Git tag. Pre-release pages show a banner with the version, TestPyPI
+instructions and a link to the stable docs. Final releases use PyPI. The
+[pre-install check](../.github/scripts/check_release.py) cancels builds for branches,
+unexpected version names and tags that disagree with the package version.
 The canonical base URL comes from `READTHEDOCS_CANONICAL_URL`. Read the Docs adds its flyout on the live site.
 
-To reproduce a hosted build locally in PowerShell, run from the repository root with Python 3.13 and uv.
+To test the templates locally in PowerShell, run from the repository root with Python 3.13 and uv.
+These example values render your working copy without running the hosted pre-install check.
+For the stable and archive templates use `v0.6.0` as the identifier and either `stable`
+or `v0.6.0` as the version.
 
 ```powershell
 $env:READTHEDOCS_OUTPUT = "$PWD\build\rtd"
-$env:READTHEDOCS_GIT_IDENTIFIER = "dev"
-uv run --no-project --python 3.13 --with-requirements docs/requirements.txt python docs/build_rtd.py
+$env:READTHEDOCS_GIT_IDENTIFIER = "v0.6.1rc1"
+$env:READTHEDOCS_VERSION = "latest"
+uv run --no-project --python 3.13 --with-requirements docs/requirements.txt python docs/build_rtd.py --both
 python -m http.server 8766 --bind 127.0.0.1 --directory build/rtd/html
 ```
 
-Open <http://127.0.0.1:8766/> and press Ctrl+C to stop the server. A local copy of this build has
-no flyout. To run the optional browser checks in the same shell, use the CI commands below.
+Open <http://127.0.0.1:8766/de/latest/quickstart.html> and press Ctrl+C to stop the server.
+The local copy has no flyout. The optional browser checks exercise both languages and
+the switch between them. Run them in the same shell.
 
 ```powershell
 uv run --no-project --with playwright==1.64.0 python -m playwright install --only-shell chromium
@@ -192,20 +214,6 @@ Update both languages. Check version numbers, installation sources, download lin
 `badge new` labels. Keep the upgrade guide current and preserve precautions for older versions.
 [Read the Docs configuration](../.readthedocs.yaml) selects the build command for the checked-out ref.
 
-Keep exactly these three entries in both Read the Docs projects.
-
-| Public edition | Source | When to build |
-| --- | --- | --- |
-| `stable` (default) | Latest stable release tag | On a new final release |
-| `latest` | `dev` (default branch) | Every push to `dev` |
-| `0.5.1` | Frozen `0.5.1` branch | Keep the existing archive |
-
-Under **Settings → Automation rules**, trigger builds for the default branch and stable
-tags matching `^v[0-9]+\.[0-9]+\.[0-9]+$`. Check that pushes update the aliases themselves.
-Disable rules that publish additional versions. Redirect old `prerelease` URLs to `latest`
-and `v0.6.0` URLs to `stable`, preserving chapter paths in both languages. Verify the
-replacement pages before retiring those entries. Keep Git release tags.
-
 ### Rolling pre-release
 
 1. Update the root package and four wrappers, run `uv lock`, and commit the version changes.
@@ -213,12 +221,19 @@ replacement pages before retiring those entries. Keep Git release tags.
 2. Draft a GitHub pre-release at the verified commit. Cover all changes since the latest
    stable release. Never refer to previous pre-releases or link to them. Remove the old
    GitHub listing while preserving its tag, then publish the draft.
-3. Verify the core and wrappers on TestPyPI. Set `PUBLISHED_PREVIEW` in [preview.py](preview.py)
-   to the published version without the leading `v` and push the change to `dev`.
+3. After the core and all four wrappers reach TestPyPI, the
+   [preview job](../.github/scripts/publish_preview.py) checks that both projects have
+   synced the exact tag and commit. It updates `latest`, triggers both builds and verifies
+   the resulting commit IDs. Keep the individual pre-release tags inactive on Read the Docs.
+   If the job fails, fix the reported problem and rerun only the failed job.
 4. Check the banner, pinned TestPyPI wheel and stable links under both `/en/latest/`
    and `/de/latest/`. Confirm that GitHub shows one public pre-release and the same stable release.
 
 ### Stable release
 
-Publish from `main` with a final release tag. Verify both `stable` builds against that tag.
-Clear `PUBLISHED_PREVIEW` on `dev` when retiring the preview. Keep the legacy archive unchanged.
+Publish from `main` with a final `vX.Y.Z` tag. Pushing the tag triggers Read the Docs, so
+create it when the release is ready. Verify the numbered URL in both languages and check
+that `stable` follows the highest final version. Switch languages on the numbered page and
+confirm the same version and chapter open. Link release notes to the numbered handbook.
+Keep all previous archives active and retain their Git tags. The rolling preview stays
+on its last published pre-release until the next one.

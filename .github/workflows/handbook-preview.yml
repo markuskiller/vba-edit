@@ -7,6 +7,7 @@ on:
       - '.readthedocs.yaml'
       - 'pyproject.toml'
       - 'docs/**'
+      - '.github/scripts/check_release.py'
       - '.github/uv/**'
       - '.github/workflows/handbook-preview.yml'
   pull_request:
@@ -15,6 +16,7 @@ on:
       - '.readthedocs.yaml'
       - 'pyproject.toml'
       - 'docs/**'
+      - '.github/scripts/check_release.py'
       - '.github/uv/**'
       - '.github/workflows/handbook-preview.yml'
   workflow_dispatch:
@@ -42,9 +44,9 @@ jobs:
           python docs/tools/check_site.py
           node --check docs/_static/handbook.js
           node --check docs/_preview/picker.js
-      - name: Check English and German Read the Docs builds
+      - name: Check a pre-release in both languages
         env:
-          READTHEDOCS_GIT_IDENTIFIER: dev
+          READTHEDOCS_GIT_IDENTIFIER: v0.6.1rc1
           READTHEDOCS_VERSION: latest
         run: python docs/build_rtd.py --both
       - name: Check the stable template in both languages
@@ -52,12 +54,18 @@ jobs:
           READTHEDOCS_GIT_IDENTIFIER: v0.6.0
           READTHEDOCS_VERSION: stable
         run: python docs/build_rtd.py --both
+      - name: Check a numbered stable archive in both languages
+        env:
+          READTHEDOCS_GIT_IDENTIFIER: v0.6.0
+          READTHEDOCS_VERSION: v0.6.0
+        run: python docs/build_rtd.py --both
       - name: Test interactive examples and search in Chromium
         run: |
           python -m uv pip install --python "$(python -c 'import sys; print(sys.executable)')" --exclude-newer "7 days" playwright==1.64.0
           python -m playwright install --with-deps --only-shell chromium
           python docs/tools/check_browser.py
           READTHEDOCS_VERSION=stable python docs/tools/check_browser.py
+          READTHEDOCS_VERSION=v0.6.0 python docs/tools/check_browser.py
       - name: Build both Sphinx editions and check links and examples
         run: python docs/preview.py
       - name: Save the static preview

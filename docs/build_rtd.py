@@ -15,9 +15,9 @@ def main():
     parser.add_argument("--both", action="store_true", help="mirror both language paths for local tests")
     args = parser.parse_args()
     language = os.environ.get("READTHEDOCS_LANGUAGE", "en")
-    version = os.environ.get("READTHEDOCS_VERSION", "latest")
-    # The public alias may be "stable". Display the version from the actual Git tag.
-    ref = os.environ.get("READTHEDOCS_GIT_IDENTIFIER", "dev")
+    version = os.environ["READTHEDOCS_VERSION"]
+    # Both rolling aliases and numbered archives display the checked-out tag.
+    ref = os.environ["READTHEDOCS_GIT_IDENTIFIER"]
     edition = resolve_edition(ref, version)
     dest = Path(os.environ["READTHEDOCS_OUTPUT"]) / "html"
     with tempfile.TemporaryDirectory() as work:

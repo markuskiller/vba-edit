@@ -53,15 +53,11 @@ def check_recovery(version, commit):
 
 def check_handbook(ref, version):
     alias = os.environ.get("READTHEDOCS_VERSION")
-    if alias == "latest" and ref == "dev":
-        return
-    if (
-        alias == "stable"
-        and ref == "v" + version
-        and re.fullmatch(STABLE, ref)
-        and os.environ.get("READTHEDOCS_VERSION_TYPE") == "tag"
-    ):
-        return
+    if ref == "v" + version and os.environ.get("READTHEDOCS_VERSION_TYPE") == "tag":
+        if alias == "latest" and re.fullmatch(PRERELEASE, ref):
+            return
+        if alias in ("stable", ref) and re.fullmatch(STABLE, ref):
+            return
     # The legacy branch keeps its own frozen build configuration.
     sys.exit(183)
 

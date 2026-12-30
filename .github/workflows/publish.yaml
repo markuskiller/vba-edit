@@ -127,6 +127,27 @@ jobs:
         packages-dir: satellite-dist/
         attestations: true
 
+  publish-preview-docs:
+    if: github.event_name == 'release' && github.event.action == 'published' && github.ref_type == 'tag' && github.event.release.prerelease
+    needs: publish-satellites
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    concurrency:
+      group: readthedocs-latest
+      cancel-in-progress: false
+    steps:
+    - name: Check out the published pre-release
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ github.sha }}
+        persist-credentials: false
+    - name: Build both latest handbooks from the TestPyPI release
+      env:
+        READTHEDOCS_TOKEN: ${{ secrets.READTHEDOCS_TOKEN }}
+      run: python .github/scripts/publish_preview.py
+
   publish-satellites-manual:
     if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'
     runs-on: ubuntu-latest
